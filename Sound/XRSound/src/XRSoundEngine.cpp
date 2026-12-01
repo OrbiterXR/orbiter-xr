@@ -993,7 +993,7 @@ void XRSoundEngine::ApplyPendingStartValues(WavContext &context)
 
     if (context.bHasPendingPosition)
     {
-        if (pISound->setPlayPosition(context.pendingPositionMillis))
+        if (pISound->isPlayPositionWithinKnownLength(context.pendingPositionMillis) && pISound->setPlayPosition(context.pendingPositionMillis))
         {
             VERBOSE_LOG(this, "XRSoundEngine::ApplyPendingStartValues: applied pending play position %u ms to %s", context.pendingPositionMillis, context.ToStr(false).c_str());
         }

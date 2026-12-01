@@ -60,6 +60,7 @@ public:
 	bool setPlaybackSpeed(const float speed) { ma_sound_set_pitch(&m_sound, speed); return true; }
 	float getPlaybackSpeed() const { return ma_sound_get_pitch(&m_sound); }
     bool setPlayPosition(const unsigned int pos);
+    bool isPlayPositionWithinKnownLength(const unsigned int pos) const;
     unsigned int getPlayPosition() const;
 	void stop() { 
 		if(m_state == State::PLAYING)

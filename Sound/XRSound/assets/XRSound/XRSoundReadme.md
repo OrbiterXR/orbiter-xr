@@ -26,6 +26,7 @@ Each vessel or module has its own levels. The same C++ and Lua controls are avai
 
 ### Fixes in 4.1
 
+- A pending start position beyond a sound's known length now starts playback from the beginning.
 - Launchpad edits to `XRSound.cfg` take effect when the next session's first sound engine is created. Removed `[SYSTEM]` settings revert to their defaults, and a successful reload clears earlier parse failures.
 - Wheel chirps, rolling tire sounds, and wheel-stop callouts work when a vessel sets its landing-gear animation ID at runtime. Moving-only animations can play their configured sounds without an opening or closing sound ID.
 - Custom-engine audio uses the configured thruster indices and skips indices that do not name a thruster on the vessel. An RCS sound threshold below `0` or above `1` in the config falls back to `0.05`.

@@ -139,6 +139,35 @@ void TestModule::FinishVolumeStage(const ULONGLONG now)
 // =====================================================================================================
 // Pan, speed, and position set before a sound starts
 // =====================================================================================================
+void TestModule::StartPendingStartSeekStep()
+{
+    const bool loadValid = m_ves->LoadWav(SND_PENDING_SEEK_VALID, FILE_WAV, PT::Global);
+    const bool loadPastEnd = m_ves->LoadWav(SND_PENDING_SEEK_PAST_END, FILE_WAV, PT::Global);
+    const bool validQueued = m_ves->SetPlayPosition(SND_PENDING_SEEK_VALID, 4000);
+    const bool pastEndQueued = m_ves->SetPlayPosition(SND_PENDING_SEEK_PAST_END, 13000);
+    const bool validStarted = m_ves->PlayWav(SND_PENDING_SEEK_VALID, false);
+    const bool pastEndStarted = m_ves->PlayWav(SND_PENDING_SEEK_PAST_END, false);
+    m_pendingSeekSetup = loadValid && loadPastEnd && validQueued && pastEndQueued && validStarted && pastEndStarted;
+}
+
+bool TestModule::PendingStartSeekTick(const ULONGLONG now)
+{
+    if (now - m_tStep < 500)
+        return false;
+
+    const bool validPlaying = m_ves->IsWavPlaying(SND_PENDING_SEEK_VALID);
+    const bool pastEndPlaying = m_ves->IsWavPlaying(SND_PENDING_SEEK_PAST_END);
+    const int validPosition = m_ves->GetPlayPosition(SND_PENDING_SEEK_VALID);
+    const int pastEndPosition = m_ves->GetPlayPosition(SND_PENDING_SEEK_PAST_END);
+    Report(m_pendingSeekSetup && validPlaying && (validPosition >= 4200) && (validPosition <= 6000), "pending_start_seek.valid_position_after_mixer",
+           Fmt("setup=%d playing=%d position=%d ms (requested 4000 ms)", m_pendingSeekSetup, validPlaying, validPosition));
+    Report(m_pendingSeekSetup && pastEndPlaying && (pastEndPosition > 0) && (pastEndPosition <= 1500), "pending_start_seek.past_end_falls_back_after_mixer",
+           Fmt("setup=%d playing=%d position=%d ms (requested 13000 ms on a 12000 ms WAV)", m_pendingSeekSetup, pastEndPlaying, pastEndPosition));
+    m_ves->StopWav(SND_PENDING_SEEK_VALID);
+    m_ves->StopWav(SND_PENDING_SEEK_PAST_END);
+    return true;
+}
+
 void TestModule::RunPreStart()
 {
     const bool ld = m_ves->LoadWav(SND_PRE, FILE_WAV, PT::Global);

@@ -252,6 +252,7 @@ void TestModule::SetSteps(std::vector<Step> steps)
 std::vector<Step> TestModule::StepsBeforePause()
 {
     return {
+        { "pending-start seeks", [this](ULONGLONG) { StartPendingStartSeekStep(); }, [this](ULONGLONG now) { return PendingStartSeekTick(now); } },
         { "routing", [this](ULONGLONG) { StartRoutingStage(); }, [this](ULONGLONG now) { return RoutingTick(now); } },
         { "ambient", [this](ULONGLONG) { StartAmbientStep(); }, [this](ULONGLONG now) { return AmbientTick(now); } },
         { "update interval", [this](ULONGLONG) { StartUpdateIntervalStep(); }, [this](ULONGLONG now) { return UpdateIntervalTick(now); } },
