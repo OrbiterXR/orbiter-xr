@@ -252,6 +252,14 @@ bool ISound::setPlayPosition(const unsigned int pos)
     return ma_sound_seek_to_pcm_frame(&m_sound, frame) == MA_SUCCESS;
 }
 
+bool ISound::isPlayPositionWithinKnownLength(const unsigned int pos) const
+{
+    const ma_uint64 sampleRate = ma_engine_get_sample_rate(ma_sound_get_engine(&m_sound));
+    const ma_uint64 frame = (sampleRate * pos) / 1000;
+    ma_uint64 length = 0;
+    return (ma_sound_get_length_in_pcm_frames(&m_sound, &length) != MA_SUCCESS) || (length == 0) || (frame <= length);
+}
+
 unsigned int ISound::getPlayPosition() const
 {
     ma_uint64 frame;

@@ -105,6 +105,7 @@ struct Step
 // sound IDs this test loads (any IDs that are not XRSound default sound IDs)
 static const int SND_VOL = 100;         // vessel: per-sound volume and loop position
 static const int SND_PRE = 101;         // vessel: pre-start pan, speed, and position
+static const int SND_PENDING_SEEK_VALID = 160, SND_PENDING_SEEK_PAST_END = 161;
 static const int SND_DUR_WAV = 110, SND_DUR_OGG = 111, SND_DUR_MP3 = 112, SND_DUR_FLAC = 113;
 static const int SND_PAUSE = 120;       // vessel: simulation pause
 static const int SND_MISSING = 130;     // vessel: a file that does not exist
@@ -170,6 +171,7 @@ private:
     bool m_customPlayed = false;
     bool m_timeAccRaised = false;
     ULONGLONG m_tTimeAcc = 0;
+    bool m_pendingSeekSetup = false;
     // ATC conditions and gear-up warning steps (the third vessel)
     size_t m_atcCase = 0;
     int m_atcPhase = 0;
@@ -235,6 +237,8 @@ private:
     void FinishVolumeStage(const ULONGLONG now);
 
     void RunPreStart();
+    void StartPendingStartSeekStep();
+    bool PendingStartSeekTick(const ULONGLONG now);
 
     void RunDuration();
 
