@@ -88,14 +88,13 @@ ISoundEngine::~ISoundEngine()
 
 }
 
-void ISoundEngine::LogFileErrorOnce(const char *message, const char *soundFileName)
+void ISoundEngine::LogFileErrorOnce(const char *pMessage, const char *soundFileName) const
 {
-    // Playback retries failed files on later updates, so each failure belongs in the log only once per session.
-    if (!m_loggedFileErrors.insert(std::string(message) + soundFileName).second)
-        return;
+    if (!m_loggedFileErrors.insert(std::string(pMessage) + soundFileName).second)
+        return;     // already logged this session
 
-    const std::string fullMessage = std::string(message) + soundFileName + " (logged once per session)";
-    oapiWriteLogV("%s", fullMessage.c_str());
+    // Route filenames as data for compatibility with Orbiter 2024 logging.
+    oapiWriteLogV("%s%s (logged once per session)", pMessage, soundFileName);
 }
 
 ISound *ISoundEngine::play2D(const char *soundFileName, const bool playLooped, const bool startPaused, const bool track)
@@ -117,6 +116,33 @@ ISound *ISoundEngine::play2D(const char *soundFileName, const bool playLooped, c
 
     Release(snd);
     return nullptr;
+}
+
+bool ISoundEngine::getSoundLengthMillis(const char *soundFileName, unsigned int &lengthMillis) const
+{
+    if (!soundFileName || !*soundFileName) return false;
+
+    // zero format/channels/sample rate in the default config means "use the file's native values", so outputSampleRate below
+    // is the rate that the length in PCM frames is expressed in.
+    ma_decoder_config config = ma_decoder_config_init_default();
+    ma_decoder decoder;
+    if (ma_decoder_init_file(soundFileName, &config, &decoder) != MA_SUCCESS) {
+        LogFileErrorOnce("XRSound: could not open sound file to get its length: ", soundFileName);
+        return false;
+    }
+
+    ma_uint64 lengthInFrames = 0;
+    const ma_result result = ma_decoder_get_length_in_pcm_frames(&decoder, &lengthInFrames);
+    const ma_uint32 sampleRate = decoder.outputSampleRate;
+    ma_decoder_uninit(&decoder);
+
+    if (result != MA_SUCCESS || lengthInFrames == 0 || sampleRate == 0) {
+        return false;   // length is unknown (e.g., a format that cannot report it) or zero
+    }
+
+    const ma_uint64 millis = (lengthInFrames * 1000) / sampleRate;
+    lengthMillis = (millis > 0xFFFFFFFFull) ? 0xFFFFFFFFu : static_cast<unsigned int>(millis);
+    return true;
 }
 
 void ISoundEngine::Release(ISound *snd)

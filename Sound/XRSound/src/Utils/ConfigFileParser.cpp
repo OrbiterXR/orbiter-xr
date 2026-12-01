@@ -37,8 +37,8 @@ ConfigFileParser::ConfigFileParser(const char *pDefaultFilename, const char *pLo
         m_pLogFile = fopen(pLogFilename, "a+t");
         if (m_pLogFile == nullptr)
         {
-            const std::string message = FormatString("Error opening log file '%s' for writing; attempting to continue", pLogFilename);
-            MessageBox(nullptr, message.c_str(), "XR Framework Warning", MB_OK | MB_SETFOREGROUND);
+            const std::string csMsg = FormatString("Error opening log file '%s' for writing; attempting to continue", pLogFilename);
+            MessageBox(nullptr, csMsg.c_str(), "XR Framework Warning", MB_OK | MB_SETFOREGROUND);
         }
     }
 }
@@ -64,6 +64,11 @@ bool ConfigFileParser::ParseFile(const char *pFilename)
         pFilename = GetDefaultFilename();
 
     const bool bParsingOverrideFile = (_stricmp(pFilename, GetDefaultFilename()) != 0);  // true if we are parsing an override file
+
+    // Parsing the default file starts a new parse cycle (default file + optional override files), so forget any failure from an earlier cycle.
+    // An override file parse never clears the flag, so a failure in the default file is still reported after the override is parsed.
+    if (!bParsingOverrideFile)
+        m_parseFailed = false;
 
     // open the config file
     WriteLog(FormatString("Parsing config file '%s'", pFilename).c_str());
@@ -274,8 +279,9 @@ void ConfigFileParser::WriteLog(const char *pMsg) const
     if (!GetLogPrefix().empty())
         csPrefix = FormatString("[%s] ", GetLogPrefix().c_str());
 
+    // sized to fit, so a long message (e.g., one containing a file path) is never truncated
     const std::string csMsg = FormatString("%02d.%02d.%04d %02d:%02d:%02d.%03d - %s%s\n",
-        tm.tm_mon + 1, tm.tm_mday, tm.tm_year + 1900, 
+        tm.tm_mon + 1, tm.tm_mday, tm.tm_year + 1900,
         tm.tm_hour, tm.tm_min, tm.tm_sec, (int)ms.count(),
         csPrefix.c_str(), pMsg);
 
