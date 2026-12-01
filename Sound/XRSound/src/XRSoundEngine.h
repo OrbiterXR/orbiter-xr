@@ -283,6 +283,8 @@ public:
 
     // Added in XRSound 4.1 (non-virtual unless noted; these are never called by XRSound.lib)
 
+    // Returns the cached gain for soundID without changing playback; leaves volume unchanged on failure.
+    bool GetEffectiveVolume(const int soundID, float &volume);
     // Maps built-in and animation IDs to their category; other IDs are Custom.
     XRSound::VolumeType CategoryForSoundID(const int soundID) const;
 

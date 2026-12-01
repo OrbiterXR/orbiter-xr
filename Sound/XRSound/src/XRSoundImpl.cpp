@@ -471,7 +471,25 @@ bool XRSoundImpl::GetDefaultSetting(const Setting setting, char *pBuffer, const 
     return m_pEngine->GetDefaultSettingString(setting, pBuffer, bufferLength);
 }
 
-//===========================================================================================
+// Query the optional export and update volume only after a successful result.
+bool XRSoundImpl::GetEffectiveVolume(const int soundID, float &volume) const
+{
+    if (!IsPresent() || !m_hDLL)
+        return false;
+
+    typedef bool (__cdecl *GetEffectiveVolumeFuncPtr)(XRSoundEngine *, int, float *);
+    GetEffectiveVolumeFuncPtr pFunc = reinterpret_cast<GetEffectiveVolumeFuncPtr>(GetProcAddress(m_hDLL, "GetXRSoundEffectiveVolume"));
+    if (!pFunc)
+        return false;
+
+    float effectiveVolume;
+    if (!pFunc(m_pEngine, soundID, &effectiveVolume))
+        return false;
+
+    volume = effectiveVolume;
+    return true;
+}
+
 // NOTE: methods below here are only called internally; they are not part of the public API.
 //===========================================================================================
 

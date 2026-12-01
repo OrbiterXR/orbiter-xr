@@ -1155,6 +1155,7 @@ protected:
 	static int xrsound_set_playbacktype(lua_State *L);
 	static int xrsound_get_playbacktype(lua_State *L);
 	static int xrsound_get_duration(lua_State *L);
+	static int xrsound_get_effectivevolume(lua_State *L);
 	static int xrsound_set_setting(lua_State *L);
 	static int xrsound_get_setting(lua_State *L);
 	static int xrsound_get_defaultvolume(lua_State *L);

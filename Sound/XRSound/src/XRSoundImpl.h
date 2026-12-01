@@ -71,6 +71,7 @@ public:
     virtual bool GetDefaultVolume(const VolumeType type, float &level) const override;
     virtual bool GetDefaultSetting(const Setting setting, double &value) const override;
     virtual bool GetDefaultSetting(const Setting setting, char *pBuffer, const int bufferLength) const override;
+    virtual bool GetEffectiveVolume(const int soundID, float &volume) const override;
 
     //========================================================================================================================
     // NOTE: methods below here are not part of the public API; however, we call these DLL methods from here on the impl side

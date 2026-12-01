@@ -442,6 +442,13 @@ public:
 
     virtual ~XRSound() { };
 
+    // Reads the last gain applied by XRSound to a playing or paused sound.
+    //   soundID: ID of a loaded sound, including default sounds and the current MusicFolder track
+    //   volume: receives the applied linear gain after XRSound levels and fades
+    // For MusicFolder, this works only for the focused vessel that owns the current track.
+    // Returns true when a gain is available; otherwise false for an inactive sound or unsupported DLL, leaving volume unchanged.
+    virtual bool GetEffectiveVolume(const int soundID, float &volume) const = 0;
+
 protected:
     // this has protected access to prevent incorrect instantiation by vessel code: always use the static XRSound::CreateInstance method to create an instance of XRSound
     XRSound() { }

@@ -912,9 +912,7 @@ void XRSoundEngine::ReapplyMusicVolume(const bool bLogChange)
     ISound *pISound = GetActiveISound(*s_pMusicFolderWavContext);
     if (pISound)
     {
-        const bool bHandover = (s_pMusicVolumeEngine != this);
-        s_pMusicVolumeEngine = this;
-        ApplyFinalVolume(*s_pMusicFolderWavContext, pISound, bLogChange || bHandover);
+        ApplyFinalVolume(*s_pMusicFolderWavContext, pISound, bLogChange);
     }
 }
 
@@ -923,7 +921,12 @@ void XRSoundEngine::ApplyFinalVolume(const WavContext &context, ISound *pISound,
 {
     const float volume = ComputeFinalVolume(context);
     const bool bStarting = !pISound->hasVolume();
-    if (pISound->setVolume(volume) && (bStarting || bLogChange))
+    const bool bOwnsMusicSlot = IsMusicSlotContext(context) && PlaysMusicSlot();
+    const bool bMusicHandover = bOwnsMusicSlot && (s_pMusicVolumeEngine != this);
+    if (bOwnsMusicSlot)
+        s_pMusicVolumeEngine = this;
+
+    if (pISound->setVolume(volume) && (bStarting || bLogChange || bMusicHandover))
         VERBOSE_LOG(this, "XRSoundEngine::ApplyFinalVolume: volume = %.4f for %s", volume, context.ToStr(false).c_str());
 }
 
@@ -1216,3 +1219,31 @@ bool XRSoundEngine::GetSoundDuration(const int soundID, unsigned int &durationMi
     return true;
 }
 
+// Return an active sound's cached gain without changing playback state.
+bool XRSoundEngine::GetEffectiveVolume(const int soundID, float &volume)
+{
+    if (!IsSoundEngineInitialized())
+        return false;
+
+    WavContext *pContext = nullptr;
+    if (soundID == XRSound::MusicFolder)
+    {
+        if (!PlaysMusicSlot() || (s_pMusicVolumeEngine != this) || !GetDefaultSoundGroupFolder(XRSound::MusicFolder))
+            return false;
+        pContext = s_pMusicFolderWavContext;
+    }
+    else
+    {
+        pContext = FindWavContext(soundID);
+    }
+
+    if (!pContext)
+        return false;
+
+    ISound *pISound = GetActiveISound(*pContext);
+    if (!pISound || (pISound->m_state == ISound::State::STOPPED) || !pISound->hasVolume())
+        return false;
+
+    volume = pISound->m_volume;
+    return true;
+}
