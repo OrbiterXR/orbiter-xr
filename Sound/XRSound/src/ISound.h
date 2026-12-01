@@ -9,6 +9,8 @@
 #include <stdio.h>
 #include "miniaudio.h"
 #include <list>
+#include <string>
+#include <unordered_set>
 
 // The "Audio debug" ImGui window uses Orbiter's ImGui dialog API, which Orbiter added after the
 // 2024 release; an XRSound.dll that contains it does not load in Orbiter 2024. CMake defines
@@ -79,6 +81,8 @@ private:
 	bool m_initialized = false;
 	std::list<ISound *> releasedSounds;
 	void CheckReleased();
+	void LogFileErrorOnce(const char *message, const char *soundFileName);
+	std::unordered_set<std::string> m_loggedFileErrors;
 #ifdef XRSOUND_DEBUG_GUI
 	ISoundDialog *m_dbgWin;
 	DWORD m_dwdbgWin;

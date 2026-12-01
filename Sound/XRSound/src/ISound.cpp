@@ -88,6 +88,16 @@ ISoundEngine::~ISoundEngine()
 
 }
 
+void ISoundEngine::LogFileErrorOnce(const char *message, const char *soundFileName)
+{
+    // Playback retries failed files on later updates, so each failure belongs in the log only once per session.
+    if (!m_loggedFileErrors.insert(std::string(message) + soundFileName).second)
+        return;
+
+    const std::string fullMessage = std::string(message) + soundFileName + " (logged once per session)";
+    oapiWriteLogV("%s", fullMessage.c_str());
+}
+
 ISound *ISoundEngine::play2D(const char *soundFileName, const bool playLooped, const bool startPaused, const bool track)
 {
     if (!m_initialized) return nullptr;
@@ -98,8 +108,7 @@ ISound *ISoundEngine::play2D(const char *soundFileName, const bool playLooped, c
         snd = new ISound(&m_engine, soundFileName, playLooped, startPaused);
     }
     catch (...) {
-        std::string message = std::string("XRSound: Error loading sound file: ") + soundFileName;
-        oapiWriteLogV("%s", message.c_str());   // prevent possible CTD when running against Orbiter 2024
+        LogFileErrorOnce("XRSound: Error loading sound file: ", soundFileName);
         return nullptr;
     }
 
