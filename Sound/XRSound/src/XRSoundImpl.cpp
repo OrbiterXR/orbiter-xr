@@ -1,7 +1,7 @@
 // ==============================================================
 // XRSound static library main source file.
 // 
-// Copyright (c) 2018-2026 Douglas Beachy
+// Copyright (c) 2018-2026 Douglas Beachy and contributors
 // Licensed under the MIT License
 //
 // This software is FREEWARE and may not be sold!

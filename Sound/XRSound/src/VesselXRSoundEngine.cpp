@@ -1,7 +1,7 @@
 // ==============================================================
 // XRSound engine class bound to a vessel.
 // 
-// Copyright (c) 2018-2026 Douglas Beachy
+// Copyright (c) 2018-2026 Douglas Beachy and contributors
 // Licensed under the MIT License
 // ==============================================================
 
