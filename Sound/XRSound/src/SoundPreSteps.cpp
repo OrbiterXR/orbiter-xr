@@ -266,7 +266,7 @@ void AnimationSoundPreStep::clbkPreStep(const double simt, const double simdt, c
         {
             const char *wavefile = m_animationSounds.GetWavForAnimationState(stateType);
             if (wavefile)
-                LoadAndPlayWavUsingID(m_animationSounds.GetOpenCloseSoundID(), wavefile, false, m_animationSounds.GetPlaybackType(), 1.0f);
+                LoadAndPlayWavUsingID(m_animationSounds.GetOpenCloseSoundID(), wavefile, false, m_animationSounds.GetPlaybackType(), m_animationSounds.GetVolume());
             break;
         }
 
@@ -274,7 +274,7 @@ void AnimationSoundPreStep::clbkPreStep(const double simt, const double simdt, c
         {
             const char *wavefile = m_animationSounds.GetWavForAnimationState(stateType);
             if (wavefile)
-                LoadAndPlayWavUsingID(m_animationSounds.GetMovingSoundID(), wavefile, true, m_animationSounds.GetPlaybackType(), 1.0f);
+                LoadAndPlayWavUsingID(m_animationSounds.GetMovingSoundID(), wavefile, true, m_animationSounds.GetPlaybackType(), m_animationSounds.GetVolume());
             break;
         }
 
