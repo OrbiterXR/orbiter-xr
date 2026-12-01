@@ -50,20 +50,17 @@ bool DefaultSoundGroupPreStep::SetFolder(const char *pFolderSubpath)
     // do not recurse subfolders
     m_pSoundFilesList = new FileList(pFolderSubpath, false, m_pEngine->GetValidSoundFileExtensions());
     const bool bSuccess = m_pSoundFilesList->Scan();
-    char msg[256];
     if (!bSuccess)
     {
-        snprintf(msg, 256, "DefaultSoundGroupPreStep::SetFolder ERROR: folder path '%s' set for soundID %d does not exist.",
-            pFolderSubpath, m_soundID);
-        WriteLog(msg);
+        WriteLog(FormatString("DefaultSoundGroupPreStep::SetFolder ERROR: folder path '%s' set for soundID %d does not exist.",
+            pFolderSubpath, m_soundID).c_str());
         return false;
     }
 
     if (m_pSoundFilesList->IsEmpty())
     {
-        snprintf(msg, 256, "DefaultSoundGroupPreStep::SetFolder ERROR: folder path '%s' set for soundID %d exists, but no supported sound file types found.",
-            pFolderSubpath, m_soundID);
-        WriteLog(msg);
+        WriteLog(FormatString("DefaultSoundGroupPreStep::SetFolder ERROR: folder path '%s' set for soundID %d exists, but no supported sound file types found.",
+            pFolderSubpath, m_soundID).c_str());
         return false;
     }
 
@@ -83,9 +80,7 @@ std::string DefaultSoundGroupPreStep::GetRandomSoundFile()
     std::string file = m_pSoundFilesList->GetRandomFile();
     if (file.empty())
     {
-        char msg[256];
-        snprintf(msg, 256, "DefaultSoundGroupPreStep::GetRandomSoundFile WARNING: sound files list is empty for soundID %d", m_soundID);
-        WriteLog(msg);
+        WriteLog(FormatString("DefaultSoundGroupPreStep::GetRandomSoundFile WARNING: sound files list is empty for soundID %d", m_soundID).c_str());
     }
     return file;
 }
@@ -101,9 +96,7 @@ std::string DefaultSoundGroupPreStep::GetNextSoundFile()
 
     if (file.empty())
     {
-		char msg[256];
-        snprintf(msg, 256, "DefaultSoundGroupPreStep::GetNextSoundFile WARNING: sound files list is empty for soundID %d", m_soundID);
-        WriteLog(msg);
+        WriteLog(FormatString("DefaultSoundGroupPreStep::GetNextSoundFile WARNING: sound files list is empty for soundID %d", m_soundID).c_str());
     }
     return file;
 }
