@@ -634,9 +634,13 @@ void MusicDefaultSoundGroupPreStep::clbkPreStep(const double simt, const double 
         return;
     }
 
-    // music that is disabled in the configuration (no MusicFolder) stays silent and inactive until SetDefaultSoundGroupFolder(MusicFolder, ...) supplies a folder
+    // Preserve the shared track position so a vessel with a music folder can resume it when it regains focus.
     if (!HasSoundFiles())
+    {
+        if (IsWavPlaying())
+            SetPaused(true);
         return;
+    }
 
     // To prevent intermittent music stuttering on Orbiter startup, 
     // don't play any music until two seconds after simulation start.
