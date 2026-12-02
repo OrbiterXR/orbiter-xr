@@ -1,0 +1,29 @@
+# OrbiterXR
+
+x64-only fork of the Orbiter space flight simulator: C++ (MSVC), CMake, Lua scripting.
+
+## Build and test
+
+Run from an MSVC x64 developer shell; the presets use Ninja and `cl`.
+
+```sh
+cmake --preset windows-x64-debug
+cmake --build --preset windows-x64-debug
+ctest --preset windows-x64-debug
+```
+
+- Use only the `windows-x64-*` presets.
+- `out/build/<preset>` is a runnable tree: `Orbiter.exe` plus the asset folders copied in.
+- The D3D9 client needs the legacy DirectX SDK (`DXSDK_Jun10`): set `DXSDK_DIR` or pass `-DDXSDK_DIR=<path>`.
+- Install a release layout with `cmake --install out/build/<preset> --prefix out/install`.
+
+## Conventions
+
+- Follow `.editorconfig`: tabs in C/C++, two spaces in CMake.
+- Asset folders (`Config`, `Meshes`, `Textures`, `Scenarios`, `Flights`, `Kernels`, `GravityModels`, `BinAssets`) are copied verbatim into the build tree; edit the source copy, never `out/`.
+- Licenses differ by folder: MIT by default, LGPL-3.0 in `OVP/D3D9Client`.
+- CI writes `CHANGELOG.md` from each merged PR's title and body; don't edit it by hand.
+
+## Folder guides
+
+`Src`, `OVP`, `Orbitersdk`, `Extern`, `Sound`, `Utils`, `Tests`, `Script`, `Doc`, `cmake` and `.github` each have an `AGENTS.md`.

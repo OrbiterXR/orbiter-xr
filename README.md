@@ -58,7 +58,7 @@ only a single thread for the build. This is because some of the build tools (esp
 those for generating the Orbiter documentation) are not threadsafe, and the VS2019
 generator doesn't understand the CMake JOB_POOL directive.
 
-Orbiter is a 32-bit application. Be sure to configure vspkg and CMake accordingly.
+OrbiterXR is x64-only: configure CMake with a `windows-x64-*` preset.
 
 If you want to build the documentation, you need a few additional tools:
 - a filter to convert ODT and DOC sources to PDF, such as
