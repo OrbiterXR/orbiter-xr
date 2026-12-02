@@ -35,12 +35,7 @@ jobs:
     name: Build
     needs: [check]
     uses: ./.github/workflows/reusable-build.yml
-    strategy:
-      fail-fast: false
-      matrix:
-        architecture: [x64, x86]
     with:
-      architecture: ${{ matrix.architecture }}
       upload: true
       docs: true
         
@@ -56,8 +51,7 @@ jobs:
         shell: cmd
         run: |
           dir /S /B
-          move Orbiter-x64\Orbiter.zip Orbiter-x64.zip
-          move Orbiter-x86\Orbiter.zip Orbiter-x86.zip
+          move OrbiterXR-x64\OrbiterXR.zip OrbiterXR-x64.zip
           dir /S /B
 
       - name: "Create nightly release"
@@ -66,7 +60,6 @@ jobs:
           repo_token: "${{ github.token }}"
           automatic_release_tag: "latest"
           prerelease: true
-          title: "Orbiter development build"
+          title: "OrbiterXR development build"
           files: |
-            Orbiter-x86.zip
-            Orbiter-x64.zip
+            OrbiterXR-x64.zip

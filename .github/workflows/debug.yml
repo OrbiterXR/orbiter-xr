@@ -15,20 +15,12 @@ permissions:
   actions: read
   contents: write
 
-env:
-  artifact-name: Orbiter-${{ inputs.version }}.zip
-
 jobs:
   build:
     name: Build
     uses: ./.github/workflows/reusable-build.yml
-    strategy:
-      fail-fast: false
-      matrix:
-        architecture: [x64, x86]
     with:
       configuration: 'debug'
-      architecture: ${{ matrix.architecture }}
       upload: true
       docs: false
 
@@ -42,28 +34,20 @@ jobs:
     steps:
     - uses: actions/download-artifact@v8
       with:
-        name: Orbiter-x86
-        path: Orbiter-x86
-
-    - uses: actions/download-artifact@v8
-      with:
-        name: Orbiter-x64
-        path: Orbiter-x64
+        name: OrbiterXR-x64
+        path: OrbiterXR-x64
 
     - run: |
         find .
-        mv Orbiter-x86/Orbiter.zip Orbiter-x86-debug.zip
-        mv Orbiter-x64/Orbiter.zip Orbiter-x64-debug.zip
+        mv OrbiterXR-x64/OrbiterXR.zip OrbiterXR-x64-debug.zip
 
     - name: "Create debug release"
       uses: softprops/action-gh-release@v3
       with:
-        body: "https://cdn.openorbiter.space/orbiter-releases/Orbiter-${{ inputs.version }}-debug.zip"
         tag_name: ${{ inputs.version }}
         prerelease: false
         make_latest: true
         target_commitish: ${{ github.sha }}
-        name: Orbiter ${{ inputs.version }}
+        name: OrbiterXR ${{ inputs.version }}
         files: |
-          Orbiter-x86-debug.zip
-          Orbiter-x64-debug.zip
+          OrbiterXR-x64-debug.zip
