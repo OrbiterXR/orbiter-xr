@@ -118,26 +118,6 @@
         "ORBITER_TRACY_PROFILER": true,
         "CMAKE_BUILD_TYPE": "Release"
       }
-    },
-    {
-      "name": "windows-x86-debug",
-      "displayName": "x86 Debug",
-      "inherits": "windows-base",
-      "architecture": {
-        "value": "x86",
-        "strategy": "external"
-      },
-      "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Debug"
-      }
-    },
-    {
-      "name": "windows-x86-release",
-      "displayName": "x86 Release",
-      "inherits": "windows-x86-debug",
-      "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Release"
-      }
     }
   ],
   "buildPresets": [
@@ -155,16 +135,6 @@
       "name": "windows-x64-asan",
       "displayName": "x64 ASan",
       "configurePreset": "windows-x64-asan"
-    },
-    {
-      "name": "windows-x86-debug",
-      "displayName": "x86 Debug",
-      "configurePreset": "windows-x86-debug"
-    },
-    {
-      "name": "windows-x86-release",
-      "displayName": "x86 Release",
-      "configurePreset": "windows-x86-release"
     },
     {
       "name": "linux-x64-debug",
@@ -205,16 +175,6 @@
     {
       "name": "windows-x64-asan",
       "configurePreset": "windows-x64-asan",
-      "inherits": "test-base"
-    },
-    {
-      "name": "windows-x86-debug",
-      "configurePreset": "windows-x86-debug",
-      "inherits": "test-base"
-    },
-    {
-      "name": "windows-x86-release",
-      "configurePreset": "windows-x86-release",
       "inherits": "test-base"
     },
     {

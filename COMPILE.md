@@ -1,22 +1,3 @@
-
-AUTOBUILDER
-=============
-A new script allows any Windows 10/11 environment to automatically get the dependencies required to compile Orbiter from scratch. It then automatically compiles and creates an `/install` folder containing everything needed to run the resulting build. Tested with Python v3.13+.
-
-The script also allows you to build existing local repositories (as well as pull different Orbiter repositories from remote sources). This is useful if you plan to use this script in perpetuity instead of Visual Studio.
-
-Simply download or copy the Python script located in the root of the repository, titled `compileOrbiter.py`, save it to the directory where you'd like your new repository to go, and run it.
-
-Upon running the script, you'll be presented with a simple CLI menu that will guide you through the process:
-1. If you wish to clone/pull and compile this master repository, choose option 1.
-2. If you have previously forked the Orbiter repository and wish to clone/pull and compile it, choose option 2.
-3. If you already have a local copy of an Orbiter repository and would like to compile it, choose option 3.
-
-If the script fails for you, please open an issue on GitHub and provide a copy of the script's output in full.
-
-If you prefer to manually set up dependencies and build Orbiter on your own instead, refer to the setup guide below.
-
-
 PREREQUISITES
 =============
 To build Orbiter from its sources manually, you need a C++ compiler capable of creating Windows binaries.
