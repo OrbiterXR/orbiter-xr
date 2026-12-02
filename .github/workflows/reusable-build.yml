@@ -50,23 +50,34 @@ jobs:
     - name: Setup sccache
       uses: mozilla-actions/sccache-action@v0.0.11
 
+    # bash, not pwsh: Actions runs it with -eo pipefail, so any failing command fails the step.
+    # pwsh only checks the last command's exit code, which let a failed package install pass silently.
     - name: Install documentation prerequisites
       if: ${{ inputs.docs }}
-      shell: pwsh
+      shell: bash
       run: |
         choco install --no-progress miktex
         choco install --no-progress doxygen.install
         choco install --no-progress libreoffice-fresh
-        Add-Content $env:GITHUB_PATH "C:\Program Files\MiKTeX\miktex\bin\x64\"
+        echo 'C:\Program Files\MiKTeX\miktex\bin\x64' >> "$GITHUB_PATH"
 
     - name: Set up Miktex with appropriate packages
       if: ${{ inputs.docs }}
-      shell: pwsh
+      shell: bash
       run: |
-        miktex --admin --verbose packages update-package-database
-        miktex --admin --verbose packages update
-        miktex --admin --verbose packages install noto
-        miktex --verbose packages update
+        # MiKTeX picks a random mirror per call and mirrors time out intermittently
+        retry() {
+          for attempt in 1 2 3; do
+            if "$@"; then return 0; fi
+            echo "::warning::Attempt $attempt of 3 failed: $*"
+            sleep 15
+          done
+          return 1
+        }
+        retry miktex --admin --verbose packages update-package-database
+        retry miktex --admin --verbose packages update
+        retry miktex --admin --verbose packages install noto
+        retry miktex --verbose packages update
         miktex --admin --verbose fndb refresh
         updmap --admin
 
