@@ -55,7 +55,7 @@ Or, run CMake externally:
 
 - Run CMake, and select the correct source and build directories.
 
-- Select Configure, and pick the Win32 platform.
+- Select Configure, and pick the x64 platform.
 
 - Edit options as required.
 
