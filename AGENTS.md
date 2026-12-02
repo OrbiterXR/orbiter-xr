@@ -22,7 +22,6 @@ ctest --preset windows-x64-debug
 - Follow `.editorconfig`: tabs in C/C++, two spaces in CMake.
 - Asset folders (`Config`, `Meshes`, `Textures`, `Scenarios`, `Flights`, `Kernels`, `GravityModels`, `BinAssets`) are copied verbatim into the build tree; edit the source copy, never `out/`.
 - Licenses differ by folder: MIT by default, LGPL-3.0 in `OVP/D3D9Client`.
-- CI writes `CHANGELOG.md` from each merged PR's title and body; don't edit it by hand.
 
 ## Folder guides
 
