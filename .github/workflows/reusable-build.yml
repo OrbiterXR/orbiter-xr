@@ -10,10 +10,6 @@ on:
         description: 'Build configuration; release or debug'
         default: release
         type: string
-      architecture:
-        description: 'Build Architecture'
-        default: x86
-        type: string
       upload:
         description: Upload resulting artifact?
         type: boolean
@@ -23,7 +19,7 @@ on:
         type: boolean
         default: false
 
-run-name: Build ${{ inputs.architecture }} on ${{ inputs.os }}
+run-name: Build x64 on ${{ inputs.os }}
 
 permissions:
   contents: read
@@ -48,7 +44,7 @@ jobs:
       uses: ilammy/msvc-dev-cmd@v1
       with:
         vsversion: "17.0"
-        arch: ${{ inputs.architecture }}
+        arch: x64
 
     - name: Install documentation prerequisites
       if: ${{ inputs.docs }}
@@ -78,8 +74,8 @@ jobs:
     - name: Cache irrKlang package
       uses: actions/cache@v6
       with:
-        path: ${{ github.workspace }}/Extern/irrKlang/${{ inputs.architecture }}
-        key: irrKlang-${{ inputs.architecture }}
+        path: ${{ github.workspace }}/Extern/irrKlang/x64
+        key: irrKlang-x64
 
     - name: Cache DirectX SDK
       id:   cache
@@ -116,18 +112,18 @@ jobs:
         dir /S /B "${{ github.workspace }}/SPICE"
 
     - name: Configure
-      run: cmake . --preset windows-${{ inputs.architecture }}-${{ inputs.configuration }}
+      run: cmake . --preset windows-x64-${{ inputs.configuration }}
         -DORBITER_MAKE_DOC=${{ inputs.docs && 'ON' || 'OFF' }}
         -DDXSDK_DIR:PATH="${{ github.workspace }}\\DXSDK"
 
     - name: Build
-      run: cmake --build --preset windows-${{ inputs.architecture }}-${{ inputs.configuration }} --jobs 2
+      run: cmake --build --preset windows-x64-${{ inputs.configuration }} --jobs 2
 
     - name: Test
-      run: ctest --preset windows-${{ inputs.architecture }}-${{ inputs.configuration }} --parallel 2
+      run: ctest --preset windows-x64-${{ inputs.configuration }} --parallel 2
 
     - name: Install
-      working-directory: ${{ github.workspace }}/out/build/windows-${{ inputs.architecture }}-${{ inputs.configuration }}
+      working-directory: ${{ github.workspace }}/out/build/windows-x64-${{ inputs.configuration }}
       run: cmake --install . --prefix ${{ github.workspace }}/out/install
 
     - name: List exports
@@ -138,12 +134,6 @@ jobs:
         for /F "tokens=4" %%F in (exports_tmp1.txt) do @echo %%F >> exports_tmp2.txt
         undname exports_tmp2.txt | sort > exports.txt
         del /Q exports_tmp*.txt
-
-    - name: Diff exports with Orbiter 2016
-      if: ${{ inputs.architecture == 'x86' }}
-      shell: cmd
-      continue-on-error: true
-      run: git diff -U0 --ignore-cr-at-eol --ignore-space-at-eol --no-index exports.2016.txt exports.txt
 
     - name: Copy SPICE assets into output
       if: inputs.upload
@@ -158,13 +148,13 @@ jobs:
       if: inputs.upload
       working-directory: ${{ github.workspace }}/out/install/Orbiter
       shell: cmd
-      run: '7z a "${{ github.workspace }}/out/Orbiter.zip" .'
+      run: '7z a "${{ github.workspace }}/out/OrbiterXR.zip" .'
 
     - name: Upload exports
       if: inputs.upload
       uses: actions/upload-artifact@v7
       with:
-        name: exports-${{ inputs.architecture }}
+        name: exports-x64
         path: ${{ github.workspace }}/exports.txt
         retention-days: 14
 
@@ -172,7 +162,7 @@ jobs:
       uses: actions/upload-artifact@v7
       if: inputs.upload
       with:
-        name: Orbiter-${{ inputs.architecture }}
+        name: OrbiterXR-x64
         # A file, directory or wildcard pattern that describes what to upload
-        path: ${{ github.workspace }}/out/Orbiter.zip
+        path: ${{ github.workspace }}/out/OrbiterXR.zip
         retention-days: 14
