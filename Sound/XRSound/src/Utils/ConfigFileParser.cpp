@@ -256,7 +256,8 @@ void ConfigFileParser::TrimString(char *pStr)
     }
 
     // final step: shift string left to delete trimmed whitespace
-    strcpy(pOrgStart, pStart);
+    // memmove, not strcpy: source and destination overlap within the same buffer
+    memmove(pOrgStart, pStart, strlen(pStart) + 1);
 }
 
 // log a message

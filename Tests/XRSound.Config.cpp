@@ -39,6 +39,18 @@ static std::string ReadFile(const fs::path &path)
 	return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
 }
 
+TEST_CASE("TrimString strips surrounding whitespace in place", "[xrsound]")
+{
+	// Leading whitespace makes TrimString shift the text left within its own buffer
+	char padded[] = "  \t value with spaces \t ";
+	ConfigFileParser::TrimString(padded);
+	CHECK(std::string(padded) == "value with spaces");
+
+	char blank[] = " \t ";
+	ConfigFileParser::TrimString(blank);
+	CHECK(std::string(blank).empty());
+}
+
 TEST_CASE("Long config text is cut off in the log", "[xrsound]")
 {
 	const fs::path cfg = fs::temp_directory_path() / "XRSound.Config.test.cfg";
