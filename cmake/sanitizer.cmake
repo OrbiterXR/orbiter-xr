@@ -5,13 +5,8 @@ function(enable_sanitizer SANITIZER)
   elseif("${SANITIZER}" STREQUAL "leak") # MSVC CRT Debug Heap
     add_compile_definitions("_CRTDBG_MAP_ALLOC")
   elseif("${SANITIZER}" STREQUAL "address")
-    if(CMAKE_SIZEOF_VOID_P EQUAL 8) # 64-bit build
-        set(ASAN_ARCHITECTURE "x86_64")
-        set(ASAN_LIBRARY_HINT_DIR $ENV{VCToolsInstallDir}/bin/Hostx64/x64)
-    else()
-        set(ASAN_ARCHITECTURE "i386")
-        set(ASAN_LIBRARY_HINT_DIR $ENV{VCToolsInstallDir}/bin/Hostx86/x86)
-    endif()
+    set(ASAN_ARCHITECTURE "x86_64")
+    set(ASAN_LIBRARY_HINT_DIR $ENV{VCToolsInstallDir}/bin/Hostx64/x64)
 
     if (${CMAKE_BUILD_TYPE} STREQUAL "Debug")
         set(ASAN_LIBRARY_NAME "clang_rt.asan_dbg_dynamic-${ASAN_ARCHITECTURE}.dll")

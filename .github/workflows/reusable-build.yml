@@ -71,12 +71,6 @@ jobs:
         mkdir out\build
         mkdir out\install
 
-    - name: Cache irrKlang package
-      uses: actions/cache@v6
-      with:
-        path: ${{ github.workspace }}/Extern/irrKlang/x64
-        key: irrKlang-x64
-
     - name: Cache DirectX SDK
       id:   cache
       uses: actions/cache@v6
