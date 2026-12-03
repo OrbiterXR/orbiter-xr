@@ -8,6 +8,7 @@
 #pragma comment(linker,"\"/manifestdependency:type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
 
 #include <windows.h>
+#include <winternl.h>
 #include <direct.h>
 #include <stdio.h>
 #include <time.h>
@@ -31,6 +32,7 @@
 #include "Vessel.h"
 #include "resource.h"
 #include "Orbiter.h"
+#include "CoreVersion.h"
 #include "Launchpad.h"
 #include "MenuInfoBar.h"
 #include "Dialogs.h"
@@ -69,7 +71,7 @@ const int MAX_TEXTURE_BUFSIZE = 8000000;
 // Texture manager buffer size. Should be determined from
 // memory size (System or Video?)
 
-const TCHAR* g_strAppTitle = "OpenOrbiter";
+const TCHAR* g_strAppTitle = "OrbiterXR";
 
 const std::string DefaultMasterConfigFile = "Orbiter.cfg";
 
@@ -147,8 +149,25 @@ INT_PTR CALLBACK BkMsgProc (HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lParam);
 
 VOID    DestroyWorld ();
 void    SetEnvironmentVars ();
+void    LogWindowsVersion ();
 HANDLE hMutex = 0;
 HANDLE hConsoleMutex = 0;
+
+void LogWindowsVersion ()
+{
+	using RtlGetVersionProc = LONG (WINAPI*)(PRTL_OSVERSIONINFOW);
+	HMODULE ntdll = GetModuleHandleW (L"ntdll.dll");
+	RtlGetVersionProc rtlGetVersion = ntdll
+		? reinterpret_cast<RtlGetVersionProc>(GetProcAddress (ntdll, "RtlGetVersion"))
+		: nullptr;
+	RTL_OSVERSIONINFOW version = {};
+	version.dwOSVersionInfoSize = sizeof(version);
+	if (!rtlGetVersion || rtlGetVersion (&version) != 0) {
+		LOGOUT("Windows version unavailable");
+		return;
+	}
+	LOGOUT("Windows version %lu.%lu (build %lu)", version.dwMajorVersion, version.dwMinorVersion, version.dwBuildNumber);
+}
 
 // =======================================================================
 // _matherr()
@@ -207,11 +226,8 @@ INT WINAPI WinMain (HINSTANCE hInstance, HINSTANCE, LPSTR strCmdLine, INT nCmdSh
 
 	// Initialise the log
 	INITLOG("Orbiter.log", g_pOrbiter->Cfg()->CfgCmdlinePrm.bAppendLog); // init log file
-#ifdef ISBETA
-	LOGOUT("Build %s BETA [v.%06d]", __DATE__, GetVersion());
-#else
-	LOGOUT("Build %s [v.%06d]", __DATE__, GetVersion());
-#endif
+	LOGOUT("%s | %s", orbiter::CoreDisplayName(), orbiter::CoreBuildDescription());
+	LogWindowsVersion();
 
 	// Initialise random number generator
 	//srand ((unsigned)time (NULL));
@@ -535,17 +551,7 @@ VOID Orbiter::CloseApp (bool fast_shutdown)
 //-----------------------------------------------------------------------------
 int Orbiter::GetVersion () const
 {
-	static int v = 0;
-	if (!v) {
-		static const char *mstr[12] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
-		char ms[32];
-		int day, month, year;
-		sscanf (__DATE__, "%s%d%d", ms, &day, &year);
-		for (month = 0; month < 12; month++)
-			if (!_strnicmp (ms, mstr[month], 3)) break;
-		v = (year%100)*10000 + (month+1)*100 + day;
-	}
-	return v;
+	return orbiter::CoreNumericVersion();
 }
 
 //! Finds legacy module consisting of a single DLL

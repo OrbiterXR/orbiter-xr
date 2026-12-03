@@ -9,6 +9,7 @@
 #include <commctrl.h>
 #include <io.h>
 #include "Orbiter.h"
+#include "CoreVersion.h"
 #include "TabAbout.h"
 #include "Util.h"
 #include "Help.h"
@@ -36,8 +37,8 @@ void orbiter::AboutTab::Create ()
 {
 	hTab = CreateTab (IDD_PAGE_ABT);
 
-	SetWindowText (GetDlgItem (hTab, IDC_ABT_TXT_NAME), NAME1);
-	SetWindowText (GetDlgItem (hTab, IDC_ABT_TXT_BUILDDATE), SIG4);
+	SetWindowText (GetDlgItem (hTab, IDC_ABT_TXT_NAME), orbiter::CoreDisplayName());
+	SetWindowText (GetDlgItem (hTab, IDC_ABT_TXT_BUILDDATE), orbiter::CoreBuildDescription());
 	SetWindowText (GetDlgItem (hTab, IDC_ABT_TXT_CPR), SIG1B);
 	SetWindowText (GetDlgItem (hTab, IDC_ABT_TXT_WEBADDR), SIG2 "\n" SIG5 "\n" SIG6);
 	SendDlgItemMessage(hTab, IDC_ABT_LBOX_COMPONENT, LB_ADDSTRING, 0,
@@ -56,7 +57,7 @@ BOOL orbiter::AboutTab::OnMessage(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lP
 	case WM_COMMAND:
 		switch (LOWORD(wParam)) {
 		case IDC_ABT_WEB:
-			ShellExecute (NULL, "open", "http://orbit.medphys.ucl.ac.uk/", NULL, NULL, SW_SHOWNORMAL);
+			ShellExecute (NULL, "open", SIG2, NULL, NULL, SW_SHOWNORMAL);
 			return true;
 		case IDC_ABT_DISCLAIM:
 			DialogBoxParam (AppInstance(), MAKEINTRESOURCE(IDD_MSG), LaunchpadWnd(), AboutProc,
