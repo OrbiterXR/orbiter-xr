@@ -1,102 +1,67 @@
-![Orbiter logo](./Src/Orbiter/Bitmaps/banner.png)
+![OrbiterXR logo](./Src/Orbiter/Bitmaps/bannerxr.png)
 
-# Orbiter Space Flight Simulator
+# OrbiterXR 2027
 
-Orbiter is a spaceflight simulator based on Newtonian mechanics. Its playground
-is our solar system with many of its major bodies – the sun, planets and moons.
-You take control of a spacecraft – either historic, hypothetical, or purely
-science fiction. Orbiter is unlike most commercial computer games with a space
-theme – there are no predefined missions to complete (except the ones you set
-yourself), no aliens to destroy and no goods to trade. Instead, you will get a
-pretty good idea about what is involved in real space flight – how to plan an
-ascent into orbit, how to rendezvous with a space station, or how to fly to
-another planet. It is more difficult, but also more of a challenge. Some people
-get hooked, others get bored. Finding out for yourself is easy – simply give it
-a try. Orbiter is free, so you don’t need to invest more than a bit of your
-spare time.
+OrbiterXR 2027 is a 64-bit-only fork of [Orbiter Space Flight Simulator](https://github.com/orbitersim/orbiter). It builds on Orbiter 2024 and the work of Dr. Martin Schweiger and the Orbiter community. **Oleg V. Kozlyuk** ([@DarkWanderer](https://github.com/DarkWanderer)) and **Douglas Beachy** ([@dbeachy1](https://github.com/dbeachy1)) maintain the fork.
+
+Orbiter is a free spaceflight simulator based on Newtonian mechanics. Its playground is our solar system, and you choose what to fly and where to go. Take a historic spacecraft into Earth orbit, rendezvous with a space station, or plan a flight to another planet. Getting off the ground is the easy part. Getting where you meant to go takes practice.
+
+## Installation
+
+OrbiterXR 2027 requires 64-bit Windows and an x64 processor.
+
+1. Download the Windows simulator ZIP from [OrbiterXR Releases](https://github.com/OrbiterXR/orbiter-xr/releases) and extract it to a writable folder such as `C:\OrbiterXR`.
+2. Install the [standard planetary textures](https://downloads.alteaaerospace.com/Orbiter-standard-textures.zip). Extract the ZIP into the folder containing `Orbiter.exe` so its `Textures` folder merges with the existing one.
+3. **Optional:** For more surface detail, download the [high-resolution textures (77.9 GB)](https://downloads.alteaaerospace.com/Orbiter-hires-textures-all.zip). Always install the standard textures first, even if you use the high-resolution pack. Only some textures have high-resolution versions. Extract the high-resolution ZIP into the same folder and allow it to replace matching files.
+
+For more spacecraft, scenery, and scenarios, browse the [Orbiter Forum add-on directory](https://www.orbiter-forum.com/resources/).
+
+## Building from source
+
+Clone the OrbiterXR repository with its submodules:
+
+```bash
+git clone --recursive https://github.com/OrbiterXR/orbiter-xr.git
+```
+
+Or, using SSH:
+
+```bash
+git clone --recursive git@github.com:OrbiterXR/orbiter-xr.git
+```
+
+We build OrbiterXR with Visual Studio 2026 (MSVC), CMake, and Ninja. In the Visual Studio Installer, select **Desktop development with C++** and the **C++ MFC** component. You'll also need the **DirectX SDK (June 2010)**. See [COMPILE.md](./COMPILE.md) for setup details and the optional tools used to build the documentation.
+
+From an **x64 Native Tools Command Prompt for Visual Studio**, configure and build with an x64 preset:
+
+```bat
+cd orbiter-xr
+cmake --preset windows-x64-debug
+cmake --build --preset windows-x64-debug
+```
+
+For a release build, use `windows-x64-release` in both commands.
+
+### Using planetary textures with a source build
+
+Your source build can use the `Textures` folder from an existing installation. If this is your first install, follow the [installation steps above](#installation) to get the planetary textures. Keep the simulator installation and your Git checkout in separate directories.
+
+For example, if you installed OrbiterXR in `C:\OrbiterXR`, configure your build with:
+
+```bat
+cmake --preset windows-x64-debug -DORBITER_PLANET_TEXTURE_INSTALL_DIR=C:/OrbiterXR/Textures
+```
+
+You can also set the `ORBITER_PLANET_TEXTURE_INSTALL_DIR` environment variable before configuring CMake, or set `PlanetTexDir` in `Orbiter.cfg` after building.
+
+## Help and discussions
+
+Start with the **Orbiter User Manual** in `Doc/Orbiter User Manual.pdf`. Open in-game help from the **Help** button in the Orbiter Launchpad or press **Alt+F1** while flying.
+
+For questions about installing, building, or flying OrbiterXR, visit [OrbiterXR Discussions](https://github.com/OrbiterXR/orbiter-xr/discussions).
 
 ## License
 
-Orbiter is now published as an Open Source project under the MIT License (see
-[LICENSE](./LICENSE) file for details).
+Orbiter is open source software distributed under the [MIT License](./LICENSE).
 
-D3D9Client graphics engine is licensed under LGPL, see [LGPL](./OVP/D3D9Client/LGPL.txt)
-
-## Installation
-Hardware requirements needed by Orbiter:
-|  | Minimum requirements | Recommended requirements |
-| ---- | ---- | ---- |
-| RAM: | 500 MB | 2 GB |
-| CPU: | Dual Core |  |
-| GPU: | 50 GFlops | 100 GFlops |
-| Disk: | 5 GB of free space | 10 GB of free space (80 GB if you want hi-res textures) |
-
-Get the Orbiter source repository from github
-```bash
-git clone --recursive git@github.com:orbitersim/orbiter.git
-```
-or
-```bash
-git clone --recursive https://github.com/orbitersim/orbiter.git
-```
-
-To configure and generate the makefiles, you need a recent
-[CMake](https://cmake.org/download/).
-
-To compile Orbiter from its sources, you need
-[Microsoft Visual Studio](https://visualstudio.microsoft.com/downloads/).
-Orbiter has been successfully built with VS Community 2019, but other versions should
-also work. Note that VS2019 comes with built-in CMake support, so you don't
-need a separate CMake installation.
-
-Some configuration caveats:
-- If you are using the [Ninja](https://cmake.org/cmake/help/latest/generator/Ninja.html)
-generator (default for the VS built-in CMake), you may also need
-[vspkg](https://github.com/microsoft/vcpkg) to configure the VS toolset.
-- If you are using the VS2019 generator, you may need to set up Visual Studio to use
-only a single thread for the build. This is because some of the build tools (especially
-those for generating the Orbiter documentation) are not threadsafe, and the VS2019
-generator doesn't understand the CMake JOB_POOL directive.
-
-OrbiterXR is x64-only: configure CMake with a `windows-x64-*` preset.
-
-If you want to build the documentation, you need a few additional tools:
-- a filter to convert ODT and DOC sources to PDF, such as
-  [LibreOffice](https://www.libreoffice.org/download/download/).
-- a LaTeX compiler suite such as [MiKTeX](https://miktex.org/download).
-- [Doxygen](https://www.doxygen.nl/index.html) for building the source-level
-  documentation for developers.
-
-See [COMPILE.md](./COMPILE.md) for details on building Orbiter.
-
-## Planet textures
-
-The Orbiter git repository does not include most of the planetary texture files
-required for running Orbiter.
-You need to install those separately. The easiest way to do so is by installing
-an [Orbiter](https://github.com/orbitersim/orbiter/releases) release. Optionally
-you can also install high-resolution versions of the textures from the Orbiter website.
-You should keep the Orbiter installation separate from your Orbiter git
-repository.
-
-To configure Orbiter to use the texture installation, set the
-ORBITER_PLANET_TEXTURE_INSTALL_DIR entry in CMake. For example, if Orbiter
-was installed in `C:\Orbiter`, the CMake option should be set to
-`C:/Orbiter/Textures`.
-
-This path can also be set using ORBITER_PLANET_TEXTURE_INSTALL_DIR environment variable
-
-Alternatively, you can configure the texture directory after building Orbiter
-by setting the `PlanetTexDir` entry in `Orbiter.cfg`.
-
-## Help
-
-Help files are located in the Doc subfolder (if you built them).
-Orbiter User Manual.pdf is the main Orbiter user manual.
-
-The in-game help system can be opened via the "Help" button on
-the Orbiter Launchpad dialog, or with Alt-F1 while running
-Orbiter.
-
-Remaining questions can be posted on the Orbiter user forum at
-[orbiter-forum.com](https://www.orbiter-forum.com).
+The D3D9Client graphics engine is licensed under the [GNU Lesser General Public License (LGPL)](./OVP/D3D9Client/LGPL.txt).
