@@ -1,4 +1,4 @@
-// Copyright (c) 2026 Douglas Beachy
+// Copyright (c) 2026 Douglas Beachy and contributors
 // Licensed under the MIT License
 
 // Crash tests for XRSound's config file parser (Sound/XRSound/src/Utils/ConfigFileParser.cpp)
