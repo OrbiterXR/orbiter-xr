@@ -59,7 +59,9 @@ jobs:
         choco install --no-progress miktex
         choco install --no-progress doxygen.install
         choco install --no-progress libreoffice-fresh
+        choco install --no-progress pandoc
         echo 'C:\Program Files\MiKTeX\miktex\bin\x64' >> "$GITHUB_PATH"
+        echo 'C:\Program Files\Pandoc' >> "$GITHUB_PATH"
 
     - name: Set up Miktex with appropriate packages
       if: ${{ inputs.docs }}
