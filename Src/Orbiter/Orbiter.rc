@@ -4,6 +4,7 @@
 // Microsoft Visual C++ generated resource script.
 //
 #include "resource.h"
+#include "ReleaseVersion.h"
 
 #define APSTUDIO_READONLY_SYMBOLS
 /////////////////////////////////////////////////////////////////////////////
@@ -1242,7 +1243,7 @@ END
 
 IDD_SERVER DIALOGEX 0, 0, 157, 183
 STYLE DS_SETFONT | DS_MODALFRAME | WS_MINIMIZEBOX | WS_POPUP | WS_VISIBLE | WS_CAPTION | WS_SYSMENU
-CAPTION "Orbiter 2016 NG"
+CAPTION ORBITER_DISPLAY_NAME
 FONT 8, "MS Shell Dlg", 0, 0, 0x0
 BEGIN
     DEFPUSHBUTTON   "Terminate Session",IDOK,75,162,75,14
