@@ -7,6 +7,8 @@
 
 #pragma once
 
+#include <type_traits>
+
 class VESSEL;    // defined in Orbiter.h
 
 class XRSound
@@ -117,7 +119,7 @@ public:
     // Returns true if XRSound.dll is present, false if not.
     virtual bool IsPresent() const = 0;
 
-    // Returns the version of XRSound.dll, or 0 if DLL not present.
+    // Returns the version of XRSound.dll, or 0 if DLL not present. Check GetVersion() >= 4.1f before using API added in XRSound 4.1.
     virtual float GetVersion() const = 0;
 
     // Loads the specified sound file and assigns the supplied sound ID to it.  Note: it does not need to be a .wav file: it may be any supported sound file format
@@ -140,10 +142,10 @@ public:
     // Play the sound file with the specified ID.  If the sound is already playing, this call will only alter its loop or volume settings.
     //   soundID: vessel-instance-unique sound ID originally passed to LoadWav
     //   bLoop: true to loop sound continuously until StopWav called, false to play only once
-    //   volume: 0 (muted) - 1.0 (loudest), or XRSound::UseStoredVolume (the default) to use this sound ID's stored volume.
+    //   volume: 0 (muted) - 1.0 (nominal maximum), or XRSound::UseStoredVolume (the default) to use this sound ID's stored volume. Values above 1.0 remain supported for compatibility with existing clients.
     //
     // The stored volume starts at 1.0 and changes when you call SetVolume(soundID, volume) or pass an explicit volume to PlayWav.
-    // Later PlayWav calls without a volume use that stored value. Negative volumes other than UseStoredVolume, and NaN or infinite volumes, are treated as 0.
+    // Later PlayWav calls without a volume use that stored value. Negative volumes other than UseStoredVolume, and NaN or infinite volumes, are treated as 0. Values above 1.0 may be returned by GetVolume(soundID, volume).
     // This volume is further scaled by the vessel's or module's volume levels, including its main volume (see SetVolume(VolumeType, level)).
     //
     // Returns true on success, false if invalid sound ID or if XRSound.dll not present.
@@ -247,7 +249,7 @@ public:
     //   positionMillis: must be between zero (the start of the file) and the length of the file, in milliseconds
     //
     // Returns true on success, false if positionMillis or sound ID is invalid, or the sound engine is unavailable.
-    // When the sound is not currently playing, positionMillis is checked against the sound's length only if GetDuration has already measured it.
+    // For an active sound, a position beyond its known length is rejected without changing the current position. For a sound that is not playing, positionMillis is checked against the cached duration only if GetDuration has already measured it; otherwise, an out-of-range pending seek is rejected at start and playback begins at the beginning.
     // Note: for MusicFolder (the one music track shared by all vessels) this works only from the vessel that has focus and only while the music is playing; otherwise it returns false, and
     // no position is remembered for a later track.
     virtual bool SetPlayPosition(const int soundID, const unsigned int positionMillis) = 0;
@@ -272,29 +274,29 @@ public:
     //   * Immediate changes affect playing sounds without restarting, pausing, or seeking them.
     // ===========================================================================================================================
 
-    // Selects a volume level for this vessel or module. Each level is absolute (0 to 1).
+    // Selects a volume level for the vessel or module's sound engine. Each level is absolute (0 to 1); proxy instances for the same vessel or module share these values.
     // The mix multiplies the requested volume by the item, category, and Main levels before playback fades.
     enum class VolumeType
     {
-        Main = 1,        // This proxy's overall level: scales everything this vessel or module plays, including the music it plays while its vessel has focus.  Starts at the configured MasterVolume value (XRSound.cfg's key is still named MasterVolume).
-        Engines,         // This proxy's engine sounds: MainEngines, RetroEngines, HoverEngines, and CustomEngines.  Starts at 1.0.
-        RCS,             // This proxy's RCS sounds: RCSSustain and all RCSAttack*/RCSClose* sounds.  Starts at 1.0.
-        Effects,         // This proxy's sound effects: LandedWind, SwitchOn, SwitchOff, Crash, MetalCrunch, WheelChirp, TiresRolling, Docking, Undocking, Wheekbrakes,
+        Main = 1,        // Overall level: scales everything this vessel or module plays, including the music it plays while its vessel has focus. Starts at the configured MasterVolume value (XRSound.cfg's key is still named MasterVolume).
+        Engines,         // Engine sounds: MainEngines, RetroEngines, HoverEngines, and CustomEngines. Starts at 1.0.
+        RCS,             // RCS sounds: RCSSustain and all RCSAttack*/RCSClose* sounds. Starts at 1.0.
+        Effects,         // Sound effects: LandedWind, SwitchOn, SwitchOff, Crash, MetalCrunch, WheelChirp, TiresRolling, Docking, Undocking, Wheekbrakes,
                          // DockingRadarBeep, FlightWind, ReentryPlasma, SonicBoom, AutopilotOn, AutopilotOff, and the vessel's animation (door) sounds.  Starts at 1.0.
-        Callouts,        // This proxy's spoken callouts: AudioGreeting, Rotation, Translation, Off, AFPitch, AFOn, AFOff, Touchdown, WheelStop, OneHundredKnots, Liftoff,
+        Callouts,        // Spoken callouts: AudioGreeting, Rotation, Translation, Off, AFPitch, AFOn, AFOff, Touchdown, WheelStop, OneHundredKnots, Liftoff,
                          // WarningGearIsUp, YouAreClearedToLand, DockingCallout, UndockingCallout, SubsonicCallout, MachCalloutsGroup, AltitudeCalloutsGroup, DockingDistanceCalloutsGroup.  Starts at 1.0.
-        CabinAmbience,   // This proxy's cabin ambience: CabinAmbienceGroup and AirConditioning.  Starts at 1.0.
-        ATC,             // This proxy's ATC chatter (RadioATCGroup).  Starts at the configured ATC Volume value.
-        Music,           // The music level used while this proxy's vessel has focus (music is one shared track that plays with the levels of the vessel that has focus; a vessel changes only its own
-                         // Music level).  Starts at the configured MusicVolume value.  A module proxy accepts and stores this level, but it has no effect for a module (modules do not play music).
-        Custom           // The sounds that this proxy's client code loaded with its own sound IDs (i.e., not a default sound ID, group ID, or animation sound ID).  Starts at 1.0.
+        CabinAmbience,   // Cabin ambience: CabinAmbienceGroup and AirConditioning. Starts at 1.0.
+        ATC,             // ATC chatter (RadioATCGroup). Starts at the configured ATC Volume value.
+        Music,           // The music level used while this vessel has focus (music is one shared track that plays with the levels of the vessel that has focus; a vessel changes only its own
+                         // Music level). Starts at the configured MusicVolume value. A module proxy accepts and stores this level, but it has no effect for a module (modules do not play music).
+        Custom           // Sounds loaded by the client with its own sound IDs (i.e., not a default sound ID, group ID, or animation sound ID). Starts at 1.0.
     };
 
     // Identifies a setting that you can get via GetSetting and set via SetSetting.  Each corresponds to a setting in XRSound.cfg
-    // (or a vessel class override file) of the same name, with the same valid values.  EVERY setting is per proxy: a vessel or module proxy has its own active value for each one,
-    // initialized from the configuration when its engine is created (for a vessel, including its class override file where that file is allowed to set it), and
-    // setting it changes only the calling vessel or module.  This is true even for the settings that XRSound.cfg keeps in its [SYSTEM] section (they are global in the
-    // configuration file, but a running vessel or module changes only its own copy).  A module proxy accepts and stores every setting too, but the vessel-related ones
+    // (or a vessel class override file) of the same name, with the same valid values. Each vessel or module has one sound engine; all proxies for it share the same active values,
+    // initialized from configuration when the engine is created (including the vessel class override file where allowed). Setting a value changes only that engine's copy,
+    // not the configured default or another vessel or module's value. This also applies to settings stored in XRSound.cfg's [SYSTEM] section, which are global only in the
+    // configuration file. A module engine accepts and stores every setting too, but the vessel-related ones
     // (everything not in the [SYSTEM] group below) have no effect for a module because nothing in a module reads them.
     //
     // Numeric settings use the double form of SetSetting/GetSetting: a bool setting is 0 (false) or 1 (true) (any other value fails); an integer setting
@@ -302,10 +304,10 @@ public:
     // CustomEnginesThrusterIndexes is a string setting and uses the const char * form; each form fails for the other form's settings.
     enum class Setting
     {
-        // ----- settings from the [SYSTEM] section of XRSound.cfg (per proxy at runtime; see above) -----
+        // ----- settings from the [SYSTEM] section of XRSound.cfg (per engine at runtime; see above) -----
         SilenceOfSpace = 1,                 // bool.  Takes effect at this vessel's next XRSound update (within its UpdateInterval).
         MusicOrder,                         // XRSound::MusicOrder (0 or 1).  Used when this vessel's music selects a track: takes effect at the next track selection; the current track keeps playing, and Sequential continues from its current position.
-        UpdateInterval,                     // double seconds, 0.02 to 1.0.  How often XRSound updates this vessel's sounds; takes effect at this vessel's next refresh.  Has no effect for a module proxy (modules have no periodic update).
+        UpdateInterval,                     // double seconds, 0.02 to 1.0. How often XRSound updates this vessel's sounds; takes effect at this vessel's next refresh. Has no effect for a module proxy (modules have no periodic update).
         EnableVerboseLogging,               // bool.  Verbose XRSound.log lines for this vessel or module only.  Takes effect immediately.
         LogVesselAnimations,                // bool.  Takes effect immediately.
         LogThrusterData,                    // bool.  Takes effect immediately.
@@ -338,14 +340,14 @@ public:
     // PlayWav's default volume: play at the volume stored for the sound ID (see PlayWav).  The value is exactly -1.0f.
     static constexpr float UseStoredVolume = -1.0f;
 
-    // Sets one of THIS proxy's active volume levels (see VolumeType).  This changes only the calling vessel or module: not the configured default, and not any other vessel or module.
+    // Sets one of this vessel or module's active volume levels (see VolumeType). Proxies for the same vessel or module share these values; other vessels and modules have their own.
     //   type: which volume level to change (see VolumeType for what each one covers and where it starts)
     //   level: the new absolute level, from 0 (muted) to 1.0 (full), inclusive.  (It replaces the current level; it is not a multiplier on the configured level.)
     // Takes effect immediately, including for sounds already playing.  The next session starts again from the configured values.
     // Returns true on success, false if level is out of range (or not a number) or type is not valid.
     virtual bool SetVolume(const VolumeType type, const float level) = 0;
 
-    // Gets one of THIS proxy's active volume levels (see VolumeType): the value it started with from the configuration, or the last value set via SetVolume(VolumeType, level).
+    // Gets one of this vessel or module's active volume levels (see VolumeType): the configured starting value or the last value set via SetVolume(VolumeType, level).
     //   type: which volume level to read
     //   level: receives the current level (0..1.0)
     // Returns true on success, false if type is not valid. On false, level is unchanged.
@@ -358,7 +360,9 @@ public:
     // Returns false for an out-of-range level or an unknown sound ID.
     virtual bool SetVolume(const int soundID, const float volume) = 0;
 
-    // Reads a client sound's stored volume or a built-in sound's item level before mixing and fades.
+    // For the level after item, category, Main, and playback fades have been applied, see GetEffectiveVolume(soundID, volume).
+    // Reads a client sound's stored volume or a built-in sound's item level before mixing and fades. A client sound's stored value can exceed 1.0 if set through PlayWav for compatibility with existing clients.
+    // SetVolume(soundID, volume) accepts only values from 0 to 1.0.
     // Returns false and leaves volume unchanged if soundID is unavailable.
     virtual bool GetVolume(const int soundID, float &volume) const = 0;
 
@@ -406,7 +410,7 @@ public:
     // Nothing is copied on failure.
     virtual bool GetSetting(const Setting setting, char *pBuffer, const int bufferLength) const = 0;
 
-    // Gets the configured starting level of one of THIS proxy's volume levels (see VolumeType): the value that GetVolume(VolumeType, level) returned before any SetVolume call.
+    // Gets the configured starting level of one of this vessel or module's volume levels (see VolumeType): the value that GetVolume(VolumeType, level) returned before any SetVolume call.
     // These are the configured values for this vessel or module, from XRSound.cfg (plus the vessel class's override file, for a vessel) (Main = MasterVolume, ATC = ATC Volume, Music = MusicVolume,
     // and every other type 1.0).  They never change during the session and are read-only: SetVolume does not change them, and nothing at runtime can.
     // Example uses: an XR ship's "100% = configured level" volume slider, or a "reset to default" button (SetVolume(type, defaultLevel)).
@@ -432,6 +436,10 @@ public:
     // (an integer 0 would otherwise convert to a null const char *).  It is the same as passing the value as a double.  Inline only because it forwards to the double form; this allocates nothing.
     bool SetSetting(const Setting setting, const int value) { return SetSetting(setting, static_cast<double>(value)); }
 
+    // Route other integral values (including unsigned values and bool) to the numeric overload rather than the string overload.
+    template <typename T, typename std::enable_if<std::is_integral<T>::value && !std::is_same<T, int>::value, int>::type = 0>
+    bool SetSetting(const Setting setting, const T value) { return SetSetting(setting, static_cast<double>(value)); }
+
     // ---------------------------------------------------------------------------------------------------------------------------
     // Settings covered by existing calls (they change only this vessel or module, never the configuration or any other vessel or module):
     //   * Default sound group folders (cabin ambience, ATC, callouts, and music): SetDefaultSoundGroupFolder, which changes only this vessel's folder for every group, MusicFolder included.
@@ -444,7 +452,7 @@ public:
 
     // Reads the last gain applied by XRSound to a playing or paused sound.
     //   soundID: ID of a loaded sound, including default sounds and the current MusicFolder track
-    //   volume: receives the applied linear gain after XRSound levels and fades
+    //   volume: receives the applied linear gain after XRSound levels and fades; this may exceed 1.0 when PlayWav was called with a volume above 1.0
     // For MusicFolder, this works only for the focused vessel that owns the current track.
     // Returns true when a gain is available; otherwise false for an inactive sound or unsupported DLL, leaving volume unchanged.
     virtual bool GetEffectiveVolume(const int soundID, float &volume) const = 0;

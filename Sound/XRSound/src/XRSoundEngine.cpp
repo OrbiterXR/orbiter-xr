@@ -22,11 +22,11 @@ std::string WavContext::ToStr(const bool bShowLoopAndVolume) const
     const XRSound::PlaybackType effectiveType = EffectivePlaybackType();
     if (bShowLoopAndVolume)
     {
-        return FormatString("[soundID = %d, playbackType = %s (%d), bLoop = %d, requestedVolume = %.2lf, itemLevel = %.2lf, bPaused = %d, bEnabled = %d, filename = '%s']",
+        return XRSOUND_FORMAT("[soundID = %d, playbackType = %s (%d), bLoop = %d, requestedVolume = %.2lf, itemLevel = %.2lf, bPaused = %d, bEnabled = %d, filename = '%s']",
             soundID, PlaybackTypeToStr(effectiveType), static_cast<int>(effectiveType), bLoop, requestedVolume, itemLevel, bPaused, bEnabled, static_cast<const char *>(csSoundFilename.c_str()));
     }
 
-    return FormatString("[soundID = %d, playbackType = %s (%d), filename = '%s']",
+    return XRSOUND_FORMAT("[soundID = %d, playbackType = %s (%d), filename = '%s']",
         soundID, PlaybackTypeToStr(effectiveType), static_cast<int>(effectiveType), static_cast<const char *>(csSoundFilename.c_str()));
 }
 
@@ -52,7 +52,7 @@ void XRSoundEngine::ParseGlobalConfigFile()
     s_globalConfig.ParseFile();
     if (s_globalConfig.ParseFailed())
     {
-        s_globalConfig.WriteLog(FormatString("Error parsing configuration file '%s' -- see above error messages for details.", s_globalConfig.GetDefaultFilename()).c_str());
+        s_globalConfig.WriteLog(XRSOUND_FORMAT("Error parsing configuration file '%s' -- see above error messages for details.", s_globalConfig.GetDefaultFilename()).c_str());
     }
 }
 
@@ -85,11 +85,11 @@ bool XRSoundEngine::InitializeSoundEngine()
         // and older, so a '%' in the driver name would garble the line or crash Orbiter.  oapiWriteLogV exists in every Orbiter version XRSound supports.
         std::string logMsg;
         if (s_SoundEngine)
-            logMsg = FormatString("%s initialized using sound driver %s. XRSound UpdateInterval = %.03lf (%.1lf updates per second), MasterVolume = %.2f, MusicVolume = %.2f",
+            logMsg = XRSOUND_FORMAT("%s initialized using sound driver %s. XRSound UpdateInterval = %.03lf (%.1lf updates per second), MasterVolume = %.2f, MusicVolume = %.2f",
                 GetVersionStr(), XRSoundEngine::GetSoundDriverName(),
                 s_globalConfig.UpdateInterval, (1.0 / s_globalConfig.UpdateInterval), s_globalConfig.MasterVolume, s_globalConfig.MusicVolume);
         else
-            logMsg = FormatString("%s ERROR: could not initialize default sound device.", GetVersionStr());
+            logMsg = XRSOUND_FORMAT("%s ERROR: could not initialize default sound device.", GetVersionStr());
 
         oapiWriteLogV("%s", logMsg.c_str());
         s_globalConfig.WriteLog("----------------------------------------------------------------------------");
@@ -111,7 +111,7 @@ bool XRSoundEngine::InitializeSoundEngine()
 void XRSoundEngine::DestroySoundEngine()
 {
     // Written with oapiWriteLogV("%s", ...): see InitializeSoundEngine.
-    const std::string logMsg = FormatString("%s terminating.", GetVersionStr());
+    const std::string logMsg = XRSOUND_FORMAT("%s terminating.", GetVersionStr());
 
     oapiWriteLogV("%s", logMsg.c_str());
     s_globalConfig.WriteLog(logMsg.c_str());
@@ -226,7 +226,7 @@ void XRSoundEngine::InitializeActiveValues()
 
     if (VerboseLogging())
     {
-        WriteLog(FormatString("XRSoundEngine::InitializeActiveValues: initialized from config: main volume = %.3f, ATC volume = %.3f, music volume = %.3f, UpdateInterval = %.3f, SilenceOfSpace = %d, file types = [%s]",
+        WriteLog(XRSOUND_FORMAT("XRSoundEngine::InitializeActiveValues: initialized from config: main volume = %.3f, ATC volume = %.3f, music volume = %.3f, UpdateInterval = %.3f, SilenceOfSpace = %d, file types = [%s]",
             a.volumeLevels[static_cast<int>(XRSound::VolumeType::Main)], a.volumeLevels[static_cast<int>(XRSound::VolumeType::ATC)], a.volumeLevels[static_cast<int>(XRSound::VolumeType::Music)],
             a.UpdateInterval, a.SilenceOfSpace, m_pConfig->SupportedSoundFileTypes.c_str()).c_str());
     }
@@ -307,6 +307,7 @@ bool XRSoundEngine::LoadWav(const int soundID, const char *pSoundFilename, const
             pContext->requestedVolume = 1.0f;
             pContext->bDurationCached = false;
             pContext->cachedDurationMillis = 0;
+            pContext->durationRetryAfterTick = 0;
             pContext->bHasPendingPan = pContext->bHasPendingSpeed = pContext->bHasPendingPosition = false;
             VERBOSE_LOG(this, "XRSoundEngine::LoadWav for global MusicFolder success: %s", pContext->ToStr(false).c_str());
             return true;
@@ -319,6 +320,7 @@ bool XRSoundEngine::LoadWav(const int soundID, const char *pSoundFilename, const
 
     // Keep slot-level values when replacing the file.
     context.itemLevel = slotLevelValues.itemLevel;
+    context.bHasEnabledOverride = slotLevelValues.bHasEnabledOverride;
     if (IsItemLevelSoundID(soundID))
     {
         // default and animation sounds: the playback type override persists across XRSound's own reloads of the slot
@@ -630,7 +632,7 @@ void XRSoundEngine::WriteLog(const char *pMsg)
     _ASSERTE(m_pConfig);
 
     // prefix the vessel ID to the log message if we can get it
-    const std::string msg = FormatString("[%s][%.03lf] %s", GetLogID(), XRSoundDLL::GetAbsoluteSimTime(), pMsg);
+    const std::string msg = XRSOUND_FORMAT("[%s][%.03lf] %s", GetLogID(), XRSoundDLL::GetAbsoluteSimTime(), pMsg);
 
     // Hopefully we won't need this check, but it's here as a sanity check in case something unexpected happens in the field.
     // reduce log verbosity by not re-logging the exact same message (ever) 
@@ -707,7 +709,7 @@ double XRSoundEngine::ComputeVariableLevel(const double min, const double max, d
 const char *XRSoundEngine::GetVersionStr()
 {
     if (s_csVersion.empty()) {
-        s_csVersion = FormatString("XRSound %.2f %s[%s %s], Build Date : %s", XRSOUND_ENGINE_VERSION, XRSOUND_BETA_STR, ARCH_TYPE, BUILD_TYPE, __DATE__);
+        s_csVersion = XRSOUND_FORMAT("XRSound %.2f %s[%s %s], Build Date : %s", XRSOUND_ENGINE_VERSION, XRSOUND_BETA_STR, ARCH_TYPE, BUILD_TYPE, __DATE__);
 	}
     return s_csVersion.c_str();
 }
@@ -746,12 +748,12 @@ bool XRSoundEngine::PauseOrReumseMusic(const bool bPause)
             std::string msg;
             if (bPause)
             {
-                msg = FormatString("Pausing global music slot %s", static_cast<const char *>(s_pMusicFolderWavContext->ToStr().c_str()));
+                msg = XRSOUND_FORMAT("Pausing global music slot %s", static_cast<const char *>(s_pMusicFolderWavContext->ToStr().c_str()));
                 pISound->setIsPaused(true);
             }
             else
             {
-                msg = FormatString("Unpausing global music slot %s", static_cast<const char*>(s_pMusicFolderWavContext->ToStr().c_str()));
+                msg = XRSOUND_FORMAT("Unpausing global music slot %s", static_cast<const char*>(s_pMusicFolderWavContext->ToStr().c_str()));
                 pISound->setIsPaused(false);
             }
             XRSoundDLL::WriteLog(msg.c_str());
@@ -1000,7 +1002,7 @@ void XRSoundEngine::ApplyPendingStartValues(WavContext &context)
         else
         {
             // The seek failed (e.g., position is beyond the end of the file); play from the beginning.  Always log this since it means a client's request was not honored.
-            WriteLog(FormatString("XRSoundEngine::ApplyPendingStartValues WARNING: could not seek to pending play position %u ms for %s; playing from the beginning",
+            WriteLog(XRSOUND_FORMAT("XRSoundEngine::ApplyPendingStartValues WARNING: could not seek to pending play position %u ms for %s; playing from the beginning",
                 context.pendingPositionMillis, context.ToStr(false).c_str()).c_str());
         }
         context.bHasPendingPosition = false;
@@ -1203,15 +1205,23 @@ bool XRSoundEngine::GetSoundDuration(const int soundID, unsigned int &durationMi
     if (!pContext->bDurationCached)
     {
         const ULONGLONG startTick = GetTickCount64();
+        if (startTick < pContext->durationRetryAfterTick)
+            return false;
+
         unsigned int lengthMillis = 0;
         if (!s_SoundEngine->getSoundLengthMillis(pContext->csSoundFilename.c_str(), lengthMillis) || (lengthMillis == 0))
         {
-            WriteLog(FormatString("XRSoundEngine::GetSoundDuration WARNING: could not determine the length of %s (lengthMillis = %u)", pContext->ToStr(false).c_str(), lengthMillis).c_str());
+            if (pContext->durationRetryAfterTick == 0)
+            {
+                WriteLog(XRSOUND_FORMAT("XRSoundEngine::GetSoundDuration WARNING: could not determine the length of %s (lengthMillis = %u)", pContext->ToStr(false).c_str(), lengthMillis).c_str());
+            }
+            pContext->durationRetryAfterTick = GetTickCount64() + 1000;
             return false;
         }
 
         pContext->cachedDurationMillis = lengthMillis;
         pContext->bDurationCached = true;
+        pContext->durationRetryAfterTick = 0;
         VERBOSE_LOG(this, "XRSoundEngine::GetSoundDuration: measured %u ms in %llu ms for %s", lengthMillis, static_cast<unsigned long long>(GetTickCount64() - startTick), pContext->ToStr(false).c_str());
     }
 
