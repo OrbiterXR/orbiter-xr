@@ -6,6 +6,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <direct.h>
 #include <windows.h>
 
@@ -116,7 +117,8 @@ void PrintModules();
 #define dCHECK(test,msg,...)
 #endif
 
-#define CHECKCWD(cwd,name) { char *c = _getcwd(nullptr, 0); if(c && strcmp(c,cwd)) { _chdir(cwd); LOGOUT_WARN("CWD modified by module %s - Fixing.",name); } free(c); }
+// Restore the working directory if a module changed it. An empty cwd means it was unknown, so nothing is checked.
+#define CHECKCWD(cwd,name) do { const char *checkcwd_expected_ = (cwd); if(checkcwd_expected_ && checkcwd_expected_[0]) { char *checkcwd_current_ = _getcwd(nullptr, 0); if(checkcwd_current_ && strcmp(checkcwd_current_,checkcwd_expected_)) { _chdir(checkcwd_expected_); LOGOUT_WARN("CWD modified by module %s - Fixing.",name); } free(checkcwd_current_); } } while (0)
 
 // trace memory allocation
 //#define TRACE_MEMALLOC

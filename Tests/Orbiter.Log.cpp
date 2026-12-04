@@ -40,6 +40,17 @@ static std::string ReadLog(const fs::path &path)
 	return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
 }
 
+// Prefix a path for Win32 long-path access, including UNC paths such as a networked temp folder.
+static std::wstring ExtendedPath(const fs::path &path)
+{
+	const std::wstring p = path.wstring();
+	if (p.rfind(L"\\\\?\\", 0) == 0)
+		return p;
+	if (p.rfind(L"\\\\", 0) == 0)
+		return L"\\\\?\\UNC\\" + p.substr(2);
+	return L"\\\\?\\" + p;
+}
+
 class ScopedLog
 {
 public:
@@ -61,7 +72,7 @@ public:
 		SetLogVerbosity(false);
 		if (m_oldCwd) _chdir(m_oldCwd.get());
 		std::error_code ec;
-		fs::remove_all(fs::path(L"\\\\?\\" + m_root.wstring()), ec);
+		fs::remove_all(fs::path(ExtendedPath(m_root)), ec);
 	}
 
 	fs::path LogPath() const { return m_log; }
@@ -196,7 +207,7 @@ TEST_CASE("CHECKCWD restores an actual working directory longer than 512 charact
 		const std::string component = "dir" + std::to_string(i) + std::string(35, 'x');
 		longDir /= component;
 	}
-	const std::wstring extended = L"\\\\?\\" + longDir.wstring();
+	const std::wstring extended = ExtendedPath(longDir);
 	fs::create_directories(fs::path(extended));
 	SetLastError(ERROR_SUCCESS);
 	const BOOL changed = SetCurrentDirectoryW(extended.c_str());
@@ -207,8 +218,8 @@ TEST_CASE("CHECKCWD restores an actual working directory longer than 512 charact
 		DWORD size = sizeof(enabled);
 		const LSTATUS status = RegGetValueW(HKEY_LOCAL_MACHINE, L"SYSTEM\\CurrentControlSet\\Control\\FileSystem",
 			L"LongPathsEnabled", RRF_RT_REG_DWORD, nullptr, &enabled, &size);
-		if (status == ERROR_FILE_NOT_FOUND || (status == ERROR_SUCCESS && enabled == 0))
-			SKIP("This Windows installation has long paths disabled.");
+		if (status != ERROR_SUCCESS || enabled == 0)
+			SKIP("This Windows installation has long paths disabled, or the setting could not be read.");
 	}
 	REQUIRE(changed);
 	char *before = _getcwd(nullptr, 0);
@@ -221,4 +232,19 @@ TEST_CASE("CHECKCWD restores an actual working directory longer than 512 charact
 	CHECK(std::string(after) == original);
 	free(after);
 	CHECK(ReadLog(log.LogPath()).find("CWD modified by module Modules\\bad%s%n.dll - Fixing.") != std::string::npos);
+}
+
+TEST_CASE("CHECKCWD does nothing when the expected working directory is unknown", "[log]")
+{
+	ScopedLog log;
+	char *savedCwd = _getcwd(nullptr, 0);
+	REQUIRE(savedCwd != nullptr);
+	const std::string original(savedCwd);
+	free(savedCwd);
+	CHECKCWD("", "Modules\\unknown.dll");
+	char *after = _getcwd(nullptr, 0);
+	REQUIRE(after != nullptr);
+	CHECK(std::string(after) == original);
+	free(after);
+	CHECK(ReadLog(log.LogPath()).find("CWD modified by module") == std::string::npos);
 }
