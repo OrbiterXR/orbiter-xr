@@ -44,7 +44,7 @@ void orbiter::AboutTab::Create ()
 		(LPARAM)"D3D9Client module by Jarmo Nikkanen and Peter Schneider"
 	);
 	SendDlgItemMessage(hTab, IDC_ABT_LBOX_COMPONENT, LB_ADDSTRING, 0,
-		(LPARAM)"XRSound module Copyright (c) Doug Beachy"
+		(LPARAM)"XRSound module Copyright (c) Doug Beachy and contributors"
 	);
 }
 

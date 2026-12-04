@@ -1,7 +1,7 @@
 // ==============================================================
 // XRSoundImpl.h : Defines the XRSound API implementation; this file is not distributed with XRSound.
 // 
-// Copyright (c) 2018-2026 Douglas Beachy
+// Copyright (c) 2018-2026 Douglas Beachy and contributors
 // Licensed under the MIT License
 // ==============================================================
 
