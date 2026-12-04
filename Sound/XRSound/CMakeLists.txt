@@ -4,7 +4,7 @@ set(SOLUTION_DIR ${CMAKE_CURRENT_SOURCE_DIR}/src)
 
 # Deploy assets
 file(GLOB config_files CONFIGURE_DEPENDS ${ASSET_DIR}/XRSound/*.cfg)
-set(assets_src ${config_files} ${ASSET_DIR}/XRSound/ReadMe.txt)
+set(assets_src ${config_files} ${ASSET_DIR}/XRSound/XRSoundReadme.md)
 set(assets_tgt ${assets_src})
 list(TRANSFORM assets_tgt REPLACE "^${ASSET_DIR}/XRSound/" "${ORBITER_BINARY_ROOT_DIR}/XRSound/")
 
@@ -37,6 +37,8 @@ add_custom_target(XRSound_assets ALL
 
 install(DIRECTORY ${ORBITER_BINARY_ROOT_DIR}/XRSound
 	DESTINATION ${ORBITER_INSTALL_ROOT_DIR}
+	# Older build trees can still contain the file renamed to XRSoundReadme.md.
+	PATTERN "XRSound/ReadMe.txt" EXCLUDE
 )
 install(DIRECTORY ${ORBITER_BINARY_SDK_DIR}/XRSound
 	DESTINATION ${ORBITER_INSTALL_SDK_DIR}
