@@ -15,7 +15,7 @@
 
 // Constructor for impls tied to a vessel
 XRSoundImpl::XRSoundImpl() : XRSound(),
-    m_hDLL(nullptr), m_pEngine(nullptr)
+    m_hDLL(nullptr), m_pEngine(nullptr), m_pGetEffectiveVolumeFunc(nullptr)
 {
 }
 
@@ -40,6 +40,7 @@ bool XRSoundImpl::Initialize(VESSEL *pVessel)
     m_hDLL = GetModuleHandle("XRSound.dll");  
     if (m_hDLL)
     {
+        m_pGetEffectiveVolumeFunc = reinterpret_cast<GetXRSoundEffectiveVolumeFuncPtr>(GetProcAddress(m_hDLL, "GetXRSoundEffectiveVolume"));
         // Note: the m_pEngine acquired by this call is a *borrowed reference*: do not attempt to delete it
         VesselXRSoundEngineInstanceFuncPtr pFunc = reinterpret_cast<VesselXRSoundEngineInstanceFuncPtr>(GetProcAddress(m_hDLL, "GetXRSoundEngineInstance"));
         if (pFunc)
@@ -112,6 +113,7 @@ bool XRSoundImpl::Initialize(const char *pUniqueModuleName)
     m_hDLL = GetModuleHandle("XRSound.dll");
     if (m_hDLL)
     {
+        m_pGetEffectiveVolumeFunc = reinterpret_cast<GetXRSoundEffectiveVolumeFuncPtr>(GetProcAddress(m_hDLL, "GetXRSoundEffectiveVolume"));
         // Note: the m_pEngine acquired by this call is a *borrowed reference*: do not attempt to delete it
         ModuleXRSoundEngineInstanceFuncPtr pFunc = reinterpret_cast<ModuleXRSoundEngineInstanceFuncPtr>(GetProcAddress(m_hDLL, "GetModuleXRSoundEngineInstance"));
         if (pFunc)
@@ -474,22 +476,18 @@ bool XRSoundImpl::GetDefaultSetting(const Setting setting, char *pBuffer, const 
 // Query the optional export and update volume only after a successful result.
 bool XRSoundImpl::GetEffectiveVolume(const int soundID, float &volume) const
 {
-    if (!IsPresent() || !m_hDLL)
-        return false;
-
-    typedef bool (__cdecl *GetEffectiveVolumeFuncPtr)(XRSoundEngine *, int, float *);
-    GetEffectiveVolumeFuncPtr pFunc = reinterpret_cast<GetEffectiveVolumeFuncPtr>(GetProcAddress(m_hDLL, "GetXRSoundEffectiveVolume"));
-    if (!pFunc)
+    if (!IsPresent() || !m_pGetEffectiveVolumeFunc)
         return false;
 
     float effectiveVolume;
-    if (!pFunc(m_pEngine, soundID, &effectiveVolume))
+    if (!m_pGetEffectiveVolumeFunc(m_pEngine, soundID, &effectiveVolume))
         return false;
 
     volume = effectiveVolume;
     return true;
 }
 
+//===========================================================================================
 // NOTE: methods below here are only called internally; they are not part of the public API.
 //===========================================================================================
 

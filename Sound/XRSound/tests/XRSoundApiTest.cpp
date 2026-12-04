@@ -9,12 +9,46 @@
 namespace {
 TestModule *pausedTest = nullptr;
 UINT_PTR pauseTimer = 0;
+bool runApiTestScenario = false;
+
+bool HasExpectedTestVessels()
+{
+    if (oapiGetVesselCount() != 3)
+        return false;
+
+    OBJHANDLE hFocus = oapiGetVesselByName(const_cast<char *>(TEST_FOCUS_VESSEL_NAME));
+    OBJHANDLE hSecond = oapiGetVesselByName(const_cast<char *>(SECOND_VESSEL_NAME));
+    OBJHANDLE hThird = oapiGetVesselByName(const_cast<char *>(THIRD_VESSEL_NAME));
+    if (!hFocus || !hSecond || !hThird)
+        return false;
+
+    VESSEL *focusVessel = oapiGetVesselInterface(hFocus);
+    VESSEL *secondVessel = oapiGetVesselInterface(hSecond);
+    VESSEL *thirdVessel = oapiGetVesselInterface(hThird);
+    if (!focusVessel || !secondVessel || !thirdVessel || (oapiGetFocusInterface() != focusVessel))
+        return false;
+
+    return (std::strcmp(focusVessel->GetClassName(), "DeltaGlider") == 0) &&
+        (std::strcmp(secondVessel->GetClassName(), "DeltaGlider") == 0) &&
+        (std::strcmp(thirdVessel->GetClassName(), "DeltaGlider") == 0);
+}
 
 void CALLBACK TickPausedTest(HWND, UINT, UINT_PTR, DWORD)
 {
     if (pausedTest)
         pausedTest->OnPauseTimer();
 }
+
+}
+
+DLLCLBK void opcLoadState(FILEHANDLE scenario)
+{
+    char *line;
+    while (oapiReadScenario_nextline(scenario, line))
+    {
+        if (_stricmp(line, "RUN") == 0)
+            runApiTestScenario = true;
+    }
 }
 
 bool StartPauseTimer(TestModule *module)
@@ -37,20 +71,40 @@ void StopPauseTimer()
 void TestModule::clbkSimulationStart(RenderMode)
 {
     Log("XRSOUNDTEST INFO clbkSimulationStart");
+    const bool requested = runApiTestScenario;
+    runApiTestScenario = false;
     if (m_stage != ST_WARMUP)
     {
         // the checks assume fresh XRSound state, so they run once per Orbiter start
         Log("XRSOUNDTEST INFO the test already ran in this Orbiter session; exit and restart Orbiter to run it again");
         m_stage = ST_DONE;
+        return;
     }
+    if (!requested)
+    {
+        Log("XRSOUNDTEST INFO scenario_guard: scenario did not opt in with RUN; module remains inactive");
+    }
+    else if (!HasExpectedTestVessels())
+    {
+        Log("XRSOUNDTEST SKIP scenario_guard: opted-in scenario is missing the expected three DeltaGliders or GL-01 focus; module remains inactive");
+    }
+    else m_testScenarioActive = true;
 }
 
 void TestModule::clbkSimulationEnd()
 {
+    runApiTestScenario = false;
     StopPauseTimer();
-    if (!m_summaryDone)
+    if (m_durationRetryLock != INVALID_HANDLE_VALUE)
+    {
+        CloseHandle(m_durationRetryLock);
+        m_durationRetryLock = INVALID_HANDLE_VALUE;
+    }
+    CleanupDurationRetryFile();
+    if (m_testScenarioActive && !m_summaryDone)
         Log(Fmt("XRSOUNDTEST SUMMARY INCOMPLETE mode=%s stage=%d pass=%d fail=%d skip=%d", m_legacy ? "legacy" : "full", static_cast<int>(m_stage), g_pass, g_fail, g_skip));
     DeleteProxies();
+    m_testScenarioActive = false;
 }
 
 void TestModule::clbkPause(bool pause)
@@ -70,6 +124,9 @@ void TestModule::OnPauseTimer()
 
 void TestModule::clbkPreStep(double simt, double, double)
 {
+    if (!m_testScenarioActive)
+        return;
+
     const ULONGLONG now = GetTickCount64();
     if (m_holdThird && m_vessel3)
         m_vessel3->DefSetStateEx(&m_holdStatus);    // hold the third vessel in its airborne situation (see PlaceThirdVessel)
@@ -133,8 +190,11 @@ void TestModule::clbkPreStep(double simt, double, double)
             const int pR = m_ves->GetPlayPosition(SND_PAUSE);
             const bool playing = m_ves->IsWavPlaying(SND_PAUSE);
             m_pR = pR; m_tR = now;
-            Report(playing && (pR >= m_pC - 50) && (pR - m_pC <= 400), "pause.resume_no_jump",
-                   Fmt("posAtPauseEnd=%d posAtFirstPrestepAfterResume=%d playing=%d wallSinceResumeRequest=%llu ms", m_pC, pR, playing, static_cast<unsigned long long>(now - m_tResumeReq)));
+            const long long resumeAdvance = static_cast<long long>(pR) - m_pC;
+            const ULONGLONG elapsedSinceResume = now - m_tResumeReq;
+            // The allowance covers the coarse Win32 millisecond tick; elapsed time absorbs a delayed first frame.
+            Report(playing && (resumeAdvance >= 0) && (static_cast<ULONGLONG>(resumeAdvance) <= elapsedSinceResume + 50), "pause.resume_no_jump",
+                   Fmt("posAtPauseEnd=%d posAtFirstPrestepAfterResume=%d advance=%lld ms wallSinceResumeRequest=%llu ms", m_pC, pR, resumeAdvance, static_cast<unsigned long long>(elapsedSinceResume)));
             m_stage = ST_RESUME_WAIT; m_tStage = now; return;
         }
         case ST_RESUME_WAIT:
@@ -178,14 +238,9 @@ bool TestModule::CreateProxies()
     if (!m_vessel) { Report(false, "init.focus_vessel", "no focus vessel"); return false; }
     m_ves = XRSound::CreateInstance(m_vessel);
     m_mod = XRSound::CreateInstance(MODULE_NAME);
-    // the second vessel: the scenario's GL-02, or else any other vessel
+    // the second vessel is required by the dedicated scenario guard
     OBJHANDLE h2 = oapiGetVesselByName(const_cast<char *>(SECOND_VESSEL_NAME));
     if (h2) m_vessel2 = oapiGetVesselInterface(h2);
-    for (DWORD i = 0; !m_vessel2 && (i < oapiGetVesselCount()); ++i)
-    {
-        VESSEL *v = oapiGetVesselInterface(oapiGetVesselByIndex(i));
-        if (v && (v != m_vessel)) m_vessel2 = v;
-    }
     if (m_vessel2 == m_vessel) m_vessel2 = nullptr;
     if (m_vessel2)
     {
@@ -252,7 +307,8 @@ void TestModule::SetSteps(std::vector<Step> steps)
 std::vector<Step> TestModule::StepsBeforePause()
 {
     return {
-        { "pending-start seeks", [this](ULONGLONG) { StartPendingStartSeekStep(); }, [this](ULONGLONG now) { return PendingStartSeekTick(now); } },
+        { "pending start seek", [this](ULONGLONG now) { StartPendingStartSeekStep(now); }, [this](ULONGLONG now) { return PendingStartSeekTick(now); } },
+        { "duration retry after a temporary file lock", [this](ULONGLONG) { StartDurationRetryStep(); }, [this](ULONGLONG now) { return DurationRetryTick(now); } },
         { "routing", [this](ULONGLONG) { StartRoutingStage(); }, [this](ULONGLONG now) { return RoutingTick(now); } },
         { "ambient", [this](ULONGLONG) { StartAmbientStep(); }, [this](ULONGLONG now) { return AmbientTick(now); } },
         { "update interval", [this](ULONGLONG) { StartUpdateIntervalStep(); }, [this](ULONGLONG now) { return UpdateIntervalTick(now); } },

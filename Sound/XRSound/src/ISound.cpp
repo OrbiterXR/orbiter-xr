@@ -107,6 +107,7 @@ ISound *ISoundEngine::play2D(const char *soundFileName, const bool playLooped, c
         snd = new ISound(&m_engine, soundFileName, playLooped, startPaused);
     }
     catch (...) {
+        // Keep the filename as data; passing it as a format string can crash Orbiter 2024.
         LogFileErrorOnce("XRSound: Error loading sound file: ", soundFileName);
         return nullptr;
     }
@@ -247,25 +248,26 @@ void ISound::setPan(const float pan)
 
 bool ISound::setPlayPosition(const unsigned int pos)
 {
-    const ma_uint64 sampleRate = ma_engine_get_sample_rate(ma_sound_get_engine(&m_sound));
-    const ma_uint64 frame = (sampleRate * pos) / 1000;
+    ma_uint32 sampleRate = 0;
+    if (ma_sound_get_data_format(&m_sound, nullptr, nullptr, &sampleRate, nullptr, 0) != MA_SUCCESS || sampleRate == 0)
+        return false;
+
+    const ma_uint64 frame = (static_cast<ma_uint64>(sampleRate) * pos) / 1000;
+    ma_uint64 length = 0;
+    if ((ma_sound_get_length_in_pcm_frames(&m_sound, &length) == MA_SUCCESS) && (length > 0) && (frame > length))
+        return false;
+
     return ma_sound_seek_to_pcm_frame(&m_sound, frame) == MA_SUCCESS;
 }
 
-bool ISound::isPlayPositionWithinKnownLength(const unsigned int pos) const
+bool ISound::getPlayPosition(unsigned int &pos) const
 {
-    const ma_uint64 sampleRate = ma_engine_get_sample_rate(ma_sound_get_engine(&m_sound));
-    const ma_uint64 frame = (sampleRate * pos) / 1000;
-    ma_uint64 length = 0;
-    return (ma_sound_get_length_in_pcm_frames(&m_sound, &length) != MA_SUCCESS) || (length == 0) || (frame <= length);
-}
+    ma_uint64 frame = 0;
+    ma_uint32 sampleRate = 0;
+    if (ma_sound_get_cursor_in_pcm_frames(&m_sound, &frame) != MA_SUCCESS ||
+        ma_sound_get_data_format(&m_sound, nullptr, nullptr, &sampleRate, nullptr, 0) != MA_SUCCESS || sampleRate == 0)
+        return false;
 
-unsigned int ISound::getPlayPosition() const
-{
-    ma_uint64 frame;
-    ma_sound_get_cursor_in_pcm_frames(&m_sound, &frame);
-
-    const ma_uint64 sampleRate = ma_engine_get_sample_rate(ma_sound_get_engine(&m_sound));
-
-    return static_cast<unsigned int>((frame * 1000) / sampleRate);
+    pos = static_cast<unsigned int>((frame * 1000) / sampleRate);
+    return true;
 }

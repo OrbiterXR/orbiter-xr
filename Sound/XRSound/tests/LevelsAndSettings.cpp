@@ -303,7 +303,29 @@ void TestModule::TestIntOverload()
     const bool resC = !c && c2 && gc && (got == 60.0);
     m_ves->SetSetting(SS::ATCMinDelay, origMin);
     m_ves->SetSetting(SS::SilenceOfSpace, orig);
-    Report(resA && resB && resC, "setting.int_overload", Fmt("set(,0)=%d/%d set(,true)=%d/%d set(,5)rejected=%d set(,60)=%d got=%g", a, resA, b, resB, !c, c2, got));
+
+    const bool u0 = m_ves->SetSetting(SS::SilenceOfSpace, 0u);
+    double unsignedZero = -1;
+    const bool gu0 = m_ves->GetSetting(SS::SilenceOfSpace, unsignedZero);
+    const bool u5Rejected = !m_ves->SetSetting(SS::ATCMinDelay, 5u);
+    double rejectedUnsignedValue = -1;
+    const bool rejectedUnsignedUnchanged = m_ves->GetSetting(SS::ATCMinDelay, rejectedUnsignedValue) && Near(rejectedUnsignedValue, origMin, 1e-9);
+    const bool u5 = m_ves->SetSetting(SS::ATCMinDelay, 55u);
+    double unsignedValue = -1;
+    const bool gu5 = m_ves->GetSetting(SS::ATCMinDelay, unsignedValue);
+    const bool l = m_ves->SetSetting(SS::ATCMinDelay, 65L);
+    double longValue = -1;
+    const bool gl = m_ves->GetSetting(SS::ATCMinDelay, longValue);
+    const bool dw = m_ves->SetSetting(SS::ATCMinDelay, static_cast<DWORD>(75));
+    double dwordValue = -1;
+    const bool gdw = m_ves->GetSetting(SS::ATCMinDelay, dwordValue);
+    m_ves->SetSetting(SS::ATCMinDelay, origMin);
+    m_ves->SetSetting(SS::SilenceOfSpace, orig);
+    const bool otherIntegral = u0 && gu0 && (unsignedZero == 0.0) && u5Rejected && rejectedUnsignedUnchanged && u5 && gu5 && (unsignedValue == 55.0) &&
+                               l && gl && (longValue == 65.0) && dw && gdw && (dwordValue == 75.0);
+    Report(resA && resB && resC && otherIntegral, "setting.int_overload",
+           Fmt("set(,0)=%d/%d set(,true)=%d/%d set(,5)rejected=%d set(,60)=%d got=%g | unsigned0=%d/%d:%g unsigned5Rejected=%d unchanged=%d unsigned55=%d/%d:%g long65=%d/%d:%g DWORD75=%d/%d:%g",
+               a, resA, b, resB, !c, c2, got, u0, gu0, unsignedZero, u5Rejected, rejectedUnsignedUnchanged, u5, gu5, unsignedValue, l, gl, longValue, dw, gdw, dwordValue));
 }
 
 // the item level of default sounds, and unknown sound IDs
@@ -337,6 +359,49 @@ void TestModule::TestSoundVolumeSync()
         if (v2ok)
             Report(v2iso, name + ".isolated_from_second_vessel", Fmt("second vessel item level before=%g after the first vessel's SetVolume(0.5)=%g", v2Orig, v2After));
     }
+
+    if (!m_ves2)
+    {
+        Skip("defaultsound.metadata_disabled_without_file", "the scenario's second vessel is unavailable");
+        return;
+    }
+
+    // The stock configs leave GL-02's CustomEngines default without a file, so it starts disabled and unloaded.
+    const XRSound::DefaultSoundID soundID = XRSound::CustomEngines;
+    float originalVolume = -1.0f;
+    unsigned int originalDuration = 0xDEADBEEF;
+    const bool enabledAtStart = m_ves2->GetDefaultSoundEnabled(soundID);
+    const bool volumeRead = m_ves2->GetVolume(soundID, originalVolume);
+    const bool durationRead = m_ves2->GetDuration(soundID, originalDuration);
+    const bool setVolume = m_ves2->SetVolume(soundID, 0.6f);
+    const bool setType = m_ves2->SetPlaybackType(soundID, PT::Radio);
+    const bool metadataKeepsDisabled = !m_ves2->GetDefaultSoundEnabled(soundID);
+    Report(!enabledAtStart && volumeRead && !durationRead && (originalDuration == 0xDEADBEEF) && setVolume && setType && metadataKeepsDisabled,
+           "defaultsound.metadata_disabled_without_file",
+           Fmt("enabled=%d volumeRead=%d originalVolume=%g durationRead=%d duration=0x%X setVolume=%d setType=%d enabledAfter=%d",
+               enabledAtStart, volumeRead, originalVolume, durationRead, originalDuration, setVolume, setType, !metadataKeepsDisabled));
+
+    const bool loaded = m_ves2->LoadWav(soundID, FILE_WAV, PT::Global);
+    const bool enabledAfterLoad = m_ves2->GetDefaultSoundEnabled(soundID);
+    unsigned int loadedDuration = 0xDEADBEEF;
+    const bool durationLoaded = m_ves2->GetDuration(soundID, loadedDuration);
+    Report(loaded && enabledAfterLoad && durationLoaded, "defaultsound.metadata_load_sets_default_enable",
+           Fmt("load=%d enabledAfterLoad=%d durationRead=%d duration=%u", loaded, enabledAfterLoad, durationLoaded, loadedDuration));
+
+    const bool disabled = m_ves2->SetDefaultSoundEnabled(soundID, false) && !m_ves2->GetDefaultSoundEnabled(soundID) && !m_ves2->IsWavPlaying(soundID);
+    const bool disabledMetadata = m_ves2->SetVolume(soundID, 0.7f) && m_ves2->SetPlaybackType(soundID, PT::Radio) && !m_ves2->GetDefaultSoundEnabled(soundID);
+    const bool reloadedDisabled = m_ves2->LoadWav(soundID, FILE_OGG, PT::Global) && !m_ves2->GetDefaultSoundEnabled(soundID) && !m_ves2->IsWavPlaying(soundID);
+    const bool enabled = m_ves2->SetDefaultSoundEnabled(soundID, true) && m_ves2->GetDefaultSoundEnabled(soundID);
+    const bool enabledMetadata = m_ves2->SetVolume(soundID, 0.8f) && m_ves2->SetPlaybackType(soundID, PT::Wind) && m_ves2->GetDefaultSoundEnabled(soundID);
+    const bool reloadedEnabled = m_ves2->LoadWav(soundID, FILE_MP3, PT::Global) && m_ves2->GetDefaultSoundEnabled(soundID);
+    unsigned int enabledDuration = 0xDEADBEEF;
+    const bool durationReloadedEnabled = reloadedEnabled && m_ves2->GetDuration(soundID, enabledDuration);
+    Report(disabled && disabledMetadata && reloadedDisabled && enabled && enabledMetadata && reloadedEnabled && durationReloadedEnabled,
+           "defaultsound.explicit_enable_disable_survive_metadata_and_load",
+           Fmt("disable=%d disabledMetadata=%d reloadDisabled=%d enable=%d enabledMetadata=%d reloadEnabled=%d durationRead=%d duration=%u",
+               disabled, disabledMetadata, reloadedDisabled, enabled, enabledMetadata, reloadedEnabled, durationReloadedEnabled, enabledDuration));
+    m_ves2->SetDefaultSoundEnabled(soundID, false);
+    m_ves2->SetVolume(soundID, volumeRead ? originalVolume : 1.0f);
 }
 
 void TestModule::TestGroupFolders()
@@ -411,10 +476,7 @@ void TestModule::TestGroupFolders()
 // =====================================================================================================
 void TestModule::RunMixChecks()
 {
-    const char *ves1Name = m_vessel->GetName();
-    const char *ves2Name = g_proxies[2] ? m_vessel2->GetName() : nullptr;
     PrepareLevels();    // RestoreDefaultLevels puts the configured levels back afterward
-    m_log.SkipToEnd();
 
     // ---- two vessels play the same sound ID at different levels: each vessel's sound uses only its own levels
     m_ves->LoadWav(SND_MIX, FILE_WAV, PT::Global);
@@ -422,20 +484,20 @@ void TestModule::RunMixChecks()
     m_ves->SetVolume(VT::Custom, 0.5f);
     const bool p1 = m_ves->PlayWav(SND_MIX, true, 0.6f);
     bool p2 = false;
-    if (ves2Name)
+    if (g_proxies[2])
     {
         g_proxies[2]->LoadWav(SND_MIX, FILE_WAV, PT::Global);
         g_proxies[2]->SetVolume(VT::Main, 0.5f);
         g_proxies[2]->SetVolume(VT::Custom, 0.4f);
         p2 = g_proxies[2]->PlayWav(SND_MIX, true, 1.0f);
     }
-    m_log.Read();
-    double v1 = m_log.LastVolume(ves1Name, SND_MIX);
-    Report(p1 && LoggedNear(v1, 0.24), "mix.volume_is_product_of_levels", Fmt("play=%d logged %s, expected volume 0.6 x Custom 0.5 x Main 0.8 = 0.24", p1, VolStr(v1).c_str()));
-    if (ves2Name)
+    double v1 = EffectiveVolume(m_ves, SND_MIX);
+    Report(p1 && VolumeNear(v1, 0.24), "mix.volume_is_product_of_levels", Fmt("play=%d effective %s, expected volume 0.6 x Custom 0.5 x Main 0.8 = 0.24", p1, VolStr(v1).c_str()));
+    double secondInitialVolume = NaNd;
+    if (g_proxies[2])
     {
-        const double v2 = m_log.LastVolume(ves2Name, SND_MIX);
-        Report(p2 && LoggedNear(v2, 0.2), "mix.second_vessel_uses_own_levels", Fmt("play=%d logged %s, expected volume 1.0 x Custom 0.4 x Main 0.5 = 0.2", p2, VolStr(v2).c_str()));
+        secondInitialVolume = EffectiveVolume(g_proxies[2], SND_MIX);
+        Report(p2 && VolumeNear(secondInitialVolume, 0.2), "mix.second_vessel_uses_own_levels", Fmt("play=%d effective %s, expected volume 1.0 x Custom 0.4 x Main 0.5 = 0.2", p2, VolStr(secondInitialVolume).c_str()));
     }
     else Skip("mix.second_vessel_uses_own_levels", "no second XRSound vessel in the scenario");
 
@@ -448,15 +510,13 @@ void TestModule::RunMixChecks()
     };
     for (const Change &c : changes)
     {
-        m_log.SkipToEnd();
         const bool s = c.soundID ? m_ves->SetVolume(c.soundID, c.level) : m_ves->SetVolume(c.type, c.level);
-        m_log.Read();
-        v1 = m_log.LastVolume(ves1Name, SND_MIX);
-        Report(s && LoggedNear(v1, c.expected), c.name, Fmt("set=%d logged %s, expected %.4f", s, VolStr(v1).c_str(), c.expected));
-        if (ves2Name)
+        v1 = EffectiveVolume(m_ves, SND_MIX);
+        Report(s && VolumeNear(v1, c.expected), c.name, Fmt("set=%d effective %s, expected %.4f", s, VolStr(v1).c_str(), c.expected));
+        if (g_proxies[2])
         {
-            const double v2 = m_log.LastVolume(ves2Name, SND_MIX);
-            Report(std::isnan(v2), std::string(c.name) + ".not_on_second_vessel", Fmt("second vessel's sound logged %s (expected no change)", VolStr(v2).c_str()));
+            const double v2 = EffectiveVolume(g_proxies[2], SND_MIX);
+            Report(VolumeNear(v2, secondInitialVolume), std::string(c.name) + ".not_on_second_vessel", Fmt("second vessel's effective volume %s (expected unchanged at %.4f)", VolStr(v2).c_str(), secondInitialVolume));
         }
     }
 
@@ -466,38 +526,36 @@ void TestModule::RunMixChecks()
         m_log.SkipToEnd();
         const bool sOff = m_ves->SetVolume(SND_MIX, 0.4f);
         m_log.Read();
-        const double vOff = m_log.LastVolume(ves1Name, SND_MIX);
+        const bool volumeLoggedOff = m_log.AnyLineContains("ApplyFinalVolume: volume = ", Fmt("[soundID = %d,", SND_MIX));
         m_ves->SetSetting(SS::EnableVerboseLogging, 1);
         m_log.SkipToEnd();
         m_ves->SetVolume(SND_MIX, 0.2f);
         m_log.Read();
-        const double vOn = m_log.LastVolume(ves1Name, SND_MIX);
-        Report(sOff && std::isnan(vOff) && LoggedNear(vOn, 0.05), "setting.effect.EnableVerboseLogging",
-               Fmt("volume change with it off: set=%d, logged %s (expected nothing); with it on again: logged %s (expected 0.2 x 0.25 x 1.0 = 0.05)", sOff, VolStr(vOff).c_str(), VolStr(vOn).c_str()));
+        const bool volumeLoggedOn = m_log.AnyLineContains("ApplyFinalVolume: volume = ", Fmt("[soundID = %d,", SND_MIX));
+        v1 = EffectiveVolume(m_ves, SND_MIX);
+        Report(sOff && !volumeLoggedOff && volumeLoggedOn && VolumeNear(v1, 0.05), "setting.effect.EnableVerboseLogging",
+               Fmt("volume change with it off: set=%d, emitted volume log=%d (expected none); with it on again: emitted volume log=%d, effective %s (expected 0.2 x 0.25 x 1.0 = 0.05)", sOff, volumeLoggedOff, volumeLoggedOn, VolStr(v1).c_str()));
     }
-    if (ves2Name)
+    if (g_proxies[2])
     {
         m_log.SkipToEnd();
         g_proxies[2]->SetVolume(VT::Main, 1.0f);
-        m_log.Read();
-        const double v2 = m_log.LastVolume(ves2Name, SND_MIX);
-        v1 = m_log.LastVolume(ves1Name, SND_MIX);
-        Report(LoggedNear(v2, 0.4) && std::isnan(v1), "mix.second_vessel_change_not_on_first_vessel",
-               Fmt("second vessel's sound logged %s (expected 1.0 x 1.0 x 0.4 x 1.0 = 0.4); first vessel's sound logged %s (expected no change)", VolStr(v2).c_str(), VolStr(v1).c_str()));
+        const double v2 = EffectiveVolume(g_proxies[2], SND_MIX);
+        v1 = EffectiveVolume(m_ves, SND_MIX);
+        Report(VolumeNear(v2, 0.4) && VolumeNear(v1, 0.05), "mix.second_vessel_change_not_on_first_vessel",
+               Fmt("second vessel's effective volume %s (expected 1.0 x 1.0 x 0.4 x 1.0 = 0.4); first vessel's sound remains %s (expected 0.05)", VolStr(v2).c_str(), VolStr(v1).c_str()));
         g_proxies[2]->StopWav(SND_MIX);
     }
     m_ves->StopWav(SND_MIX);
     m_ves->SetVolume(SND_MIX, 1.0f);
 
     // ---- the module's sound uses the module's own levels
-    m_log.SkipToEnd();
     m_mod->LoadWav(SND_MOD_MIX, FILE_WAV, PT::Global);
     m_mod->SetVolume(VT::Main, 0.5f);
     m_mod->SetVolume(VT::Custom, 0.6f);
     const bool pm = m_mod->PlayWav(SND_MOD_MIX, true, 0.5f);
-    m_log.Read();
-    const double vm = m_log.LastVolume(MODULE_NAME, SND_MOD_MIX);
-    Report(pm && LoggedNear(vm, 0.15), "mix.module_volume_is_product_of_levels", Fmt("play=%d logged %s, expected volume 0.5 x Custom 0.6 x Main 0.5 = 0.15", pm, VolStr(vm).c_str()));
+    const double vm = EffectiveVolume(m_mod, SND_MOD_MIX);
+    Report(pm && VolumeNear(vm, 0.15), "mix.module_volume_is_product_of_levels", Fmt("play=%d effective %s, expected volume 0.5 x Custom 0.6 x Main 0.5 = 0.15", pm, VolStr(vm).c_str()));
     m_mod->StopWav(SND_MOD_MIX);
 
     RestoreDefaultLevels();

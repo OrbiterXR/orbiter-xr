@@ -37,6 +37,7 @@ add_custom_target(XRSound_assets ALL
 
 install(DIRECTORY ${ORBITER_BINARY_ROOT_DIR}/XRSound
 	DESTINATION ${ORBITER_INSTALL_ROOT_DIR}
+	# Older build trees can still contain the file renamed to XRSoundReadme.md.
 	PATTERN "XRSound/ReadMe.txt" EXCLUDE
 )
 install(DIRECTORY ${ORBITER_BINARY_SDK_DIR}/XRSound

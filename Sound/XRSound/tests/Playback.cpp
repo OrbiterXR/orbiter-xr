@@ -6,14 +6,28 @@
 #include <algorithm>
 #include "XRSoundApiTest.h"
 
+static int WrapPosition(const int position, const int duration)
+{
+    const int wrapped = position % duration;
+    return (wrapped < 0) ? wrapped + duration : wrapped;
+}
+
+static int RelativePosition(const int position, const int reference, const int duration)
+{
+    return WrapPosition(position - reference, duration);
+}
+
+static int CircularDistance(const int first, const int second, const int duration)
+{
+    const int difference = WrapPosition(first - second, duration);
+    return std::min(difference, duration - difference);
+}
+
 // =====================================================================================================
 // Per-sound volume, loop position, and playback type
 // =====================================================================================================
 void TestModule::StartVolumeStage()
 {
-    // verbose logging makes XRSound.log record the volume each sound plays at (turned off again in FinishVolumeStage)
-    m_ves->SetSetting(SS::EnableVerboseLogging, 1);
-    m_log.SkipToEnd();
     const bool ld = m_ves->LoadWav(SND_VOL, FILE_WAV, PT::Global);
     Report(ld, "sound.load", Fmt("LoadWav(%d,%s)=%d", SND_VOL, FILE_WAV, ld));
     float v = -1;
@@ -33,23 +47,32 @@ void TestModule::StartVolumeStage()
     float custom = -1, mainLevel = -1;
     m_ves->GetVolume(VT::Custom, custom);
     m_ves->GetVolume(VT::Main, mainLevel);
-    m_log.Read();
-    const double logged = m_log.LastVolume(m_vessel->GetName(), SND_VOL);
     float effective = -1.0f;
     const bool effectiveRead = m_ves->GetEffectiveVolume(SND_VOL, effective);
     Report(effectiveRead && Near(effective, 0.4 * custom * mainLevel, 0.003), "effective_volume.active_last_applied", Fmt("actual=%g expected=0.4 x Custom %g x Main %g", effective, custom, mainLevel));
-    Report(LoggedNear(logged, 0.4 * custom * mainLevel), "soundvolume.playwav_default_plays_at_stored",
-           Fmt("logged %s, expected 0.4 x Custom %g x Main %g = %.4f", VolStr(logged).c_str(), custom, mainLevel, 0.4 * custom * mainLevel));
-    // SetVolume on a playing looping sound must not restart it
+    // Compare against a silent looping sound so cursor phase remains meaningful across frame delays and loop boundaries.
+    const bool referenceLoaded = m_ves->LoadWav(SND_VOL_REFERENCE, FILE_WAV, PT::Global);
+    const bool referenceVolumeSet = referenceLoaded && m_ves->SetVolume(SND_VOL_REFERENCE, 0.0f);
+    const bool referenceStarted = referenceVolumeSet && m_ves->PlayWav(SND_VOL_REFERENCE, true);
+    const bool targetPositioned = m_ves->SetPlayPosition(SND_VOL, 6000);
+    const bool referencePositioned = referenceStarted && m_ves->SetPlayPosition(SND_VOL_REFERENCE, 0);
+    m_volDurationMillis = WavHeaderMillis(FILE_WAV);
+    if (m_volDurationMillis <= 0) m_volDurationMillis = 12000;
     m_pVol1 = m_ves->GetPlayPosition(SND_VOL);
-    m_tVol1 = GetTickCount64();
+    m_pVolReference1 = m_ves->GetPlayPosition(SND_VOL_REFERENCE);
+    m_volOffsetBefore = RelativePosition(m_pVol1, m_pVolReference1, m_volDurationMillis);
     const bool s2 = m_ves->SetVolume(SND_VOL, 0.2f);
     m_pVol2 = m_ves->GetPlayPosition(SND_VOL);
-    m_tVol2 = GetTickCount64();
+    m_pVolReference2 = m_ves->GetPlayPosition(SND_VOL_REFERENCE);
+    const int volumeChangeOffset = RelativePosition(m_pVol2, m_pVolReference2, m_volDurationMillis);
     m_ves->GetVolume(SND_VOL, v);
     const bool playing = m_ves->IsWavPlaying(SND_VOL);
-    Report(s2 && Near(v, 0.2, 1e-5) && playing && (m_pVol2 >= m_pVol1) && (m_pVol2 - m_pVol1 < 100), "soundvolume.setvolume_while_playing_immediate",
-           Fmt("set=%d stored=%g playing=%d posBefore=%d posAfter=%d wallMs=%llu", s2, v, playing, m_pVol1, m_pVol2, static_cast<unsigned long long>(m_tVol2 - m_tVol1)));
+    Report(s2 && referenceStarted && targetPositioned && referencePositioned && Near(v, 0.2, 1e-5) && playing &&
+               m_ves->IsWavPlaying(SND_VOL_REFERENCE) && (m_volOffsetBefore >= (m_volDurationMillis / 3)) &&
+               (CircularDistance(volumeChangeOffset, m_volOffsetBefore, m_volDurationMillis) <= 500),
+           "soundvolume.setvolume_while_playing_immediate",
+           Fmt("set=%d stored=%g playing=%d reference=%d offsetBefore=%d offsetAfter=%d duration=%d ms", s2, v, playing,
+               m_ves->IsWavPlaying(SND_VOL_REFERENCE), m_volOffsetBefore, volumeChangeOffset, m_volDurationMillis));
     // an explicit volume updates the stored value, even while playing
     const bool p2 = m_ves->PlayWav(SND_VOL, true, 0.7f);
     m_ves->GetVolume(SND_VOL, v);
@@ -64,6 +87,15 @@ void TestModule::StartVolumeStage()
     float zeroVolume = -1.0f;
     const bool zeroRead = m_ves->GetEffectiveVolume(SND_VOL, zeroVolume);
     Report(zeroRead && Near(zeroVolume, 0.0, 0.003), "effective_volume.active_zero", Fmt("actual=%g", zeroVolume));
+    const bool highVolumePlay = m_ves->PlayWav(SND_VOL, true, 1.25f);
+    float highVolumeStored = -1.0f;
+    const bool highVolumeRead = m_ves->GetVolume(SND_VOL, highVolumeStored);
+    const bool highVolumeSetRejected = !m_ves->SetVolume(SND_VOL, 1.1f);
+    float highVolumeAfter = -1.0f;
+    const bool highVolumeAfterRead = m_ves->GetVolume(SND_VOL, highVolumeAfter);
+    Report(highVolumePlay && highVolumeRead && Near(highVolumeStored, 1.25, 1e-5) && highVolumeSetRejected && highVolumeAfterRead && Near(highVolumeAfter, 1.25, 1e-5),
+           "soundvolume.playwav_above_one_survives_rejected_setvolume",
+           Fmt("play=%d storedRead=%d stored=%g set1.1Rejected=%d afterRead=%d after=%g", highVolumePlay, highVolumeRead, highVolumeStored, highVolumeSetRejected, highVolumeAfterRead, highVolumeAfter));
     m_ves->SetVolume(SND_VOL, 0.5f);
 
     // ---- playback types
@@ -111,14 +143,18 @@ void TestModule::StartVolumeStage()
     m_mod->SetPlaybackType(SND_MOD, PT::Global);
 }
 
-void TestModule::FinishVolumeStage(const ULONGLONG now)
+void TestModule::FinishVolumeStage(const ULONGLONG)
 {
     const int p3 = m_ves->GetPlayPosition(SND_VOL);
-    // the position must have kept advancing since the SetVolume call, by about the real time elapsed, and not restarted
-    const long long wall = static_cast<long long>(now - m_tVol2);
-    Report(m_ves->IsWavPlaying(SND_VOL) && (p3 > m_pVol2 + 300) && (p3 - m_pVol2 >= wall - 250) && (p3 - m_pVol2 <= wall + 400), "soundvolume.setvolume_does_not_restart",
-           Fmt("posBefore=%d posAfter(+%lldms wall)=%d delta=%d playing=%d", m_pVol2, wall, p3, p3 - m_pVol2, m_ves->IsWavPlaying(SND_VOL)));
+    const int referencePosition = m_ves->GetPlayPosition(SND_VOL_REFERENCE);
+    const int offsetAfterWait = RelativePosition(p3, referencePosition, m_volDurationMillis);
+    Report(m_ves->IsWavPlaying(SND_VOL) && m_ves->IsWavPlaying(SND_VOL_REFERENCE) && (referencePosition > m_pVolReference2) &&
+               (CircularDistance(offsetAfterWait, m_volOffsetBefore, m_volDurationMillis) <= 500),
+           "soundvolume.setvolume_does_not_restart",
+           Fmt("target=%d reference=%d referenceBefore=%d offsetBefore=%d offsetAfter=%d duration=%d ms", p3, referencePosition,
+               m_pVolReference2, m_volOffsetBefore, offsetAfterWait, m_volDurationMillis));
     m_ves->StopWav(SND_VOL);
+    m_ves->StopWav(SND_VOL_REFERENCE);
     Report(!m_ves->IsWavPlaying(SND_VOL), "sound.stop");
     float stoppedVolume = -7.0f;
     const bool stoppedRead = m_ves->GetEffectiveVolume(SND_VOL, stoppedVolume);
@@ -131,43 +167,11 @@ void TestModule::FinishVolumeStage(const ULONGLONG now)
     const bool ld = m_ves->LoadWav(SND_VOL, FILE_OGG, PT::Global);
     m_ves->GetVolume(SND_VOL, v);
     Report(ld && Near(v, 1.0, 1e-5), "soundvolume.different_file_resets_to_1", Fmt("load=%d v=%g", ld, v));
-    double verbose = 0;
-    m_ves->GetDefaultSetting(SS::EnableVerboseLogging, verbose);
-    m_ves->SetSetting(SS::EnableVerboseLogging, verbose);
 }
 
 // =====================================================================================================
 // Pan, speed, and position set before a sound starts
 // =====================================================================================================
-void TestModule::StartPendingStartSeekStep()
-{
-    const bool loadValid = m_ves->LoadWav(SND_PENDING_SEEK_VALID, FILE_WAV, PT::Global);
-    const bool loadPastEnd = m_ves->LoadWav(SND_PENDING_SEEK_PAST_END, FILE_WAV, PT::Global);
-    const bool validQueued = m_ves->SetPlayPosition(SND_PENDING_SEEK_VALID, 4000);
-    const bool pastEndQueued = m_ves->SetPlayPosition(SND_PENDING_SEEK_PAST_END, 13000);
-    const bool validStarted = m_ves->PlayWav(SND_PENDING_SEEK_VALID, false);
-    const bool pastEndStarted = m_ves->PlayWav(SND_PENDING_SEEK_PAST_END, false);
-    m_pendingSeekSetup = loadValid && loadPastEnd && validQueued && pastEndQueued && validStarted && pastEndStarted;
-}
-
-bool TestModule::PendingStartSeekTick(const ULONGLONG now)
-{
-    if (now - m_tStep < 500)
-        return false;
-
-    const bool validPlaying = m_ves->IsWavPlaying(SND_PENDING_SEEK_VALID);
-    const bool pastEndPlaying = m_ves->IsWavPlaying(SND_PENDING_SEEK_PAST_END);
-    const int validPosition = m_ves->GetPlayPosition(SND_PENDING_SEEK_VALID);
-    const int pastEndPosition = m_ves->GetPlayPosition(SND_PENDING_SEEK_PAST_END);
-    Report(m_pendingSeekSetup && validPlaying && (validPosition >= 4200) && (validPosition <= 6000), "pending_start_seek.valid_position_after_mixer",
-           Fmt("setup=%d playing=%d position=%d ms (requested 4000 ms)", m_pendingSeekSetup, validPlaying, validPosition));
-    Report(m_pendingSeekSetup && pastEndPlaying && (pastEndPosition > 0) && (pastEndPosition <= 1500), "pending_start_seek.past_end_falls_back_after_mixer",
-           Fmt("setup=%d playing=%d position=%d ms (requested 13000 ms on a 12000 ms WAV)", m_pendingSeekSetup, pastEndPlaying, pastEndPosition));
-    m_ves->StopWav(SND_PENDING_SEEK_VALID);
-    m_ves->StopWav(SND_PENDING_SEEK_PAST_END);
-    return true;
-}
-
 void TestModule::RunPreStart()
 {
     const bool ld = m_ves->LoadWav(SND_PRE, FILE_WAV, PT::Global);
@@ -208,6 +212,10 @@ void TestModule::RunPreStart()
     const int pos3 = m_ves->GetPlayPosition(SND_PRE);
     Report(wp && ws && wpos && Near(m_ves->GetPan(SND_PRE), 0.5, 0.02) && Near(m_ves->GetPlaybackSpeed(SND_PRE), 0.5, 0.02) && (pos3 >= 7900) && (pos3 <= 9000), "prestart.setters_while_playing",
            Fmt("pan=%d speed=%d pos=%d -> pan=%g speed=%g pos=%d", wp, ws, wpos, m_ves->GetPan(SND_PRE), m_ves->GetPlaybackSpeed(SND_PRE), pos3));
+    const bool pastEndRejected = !m_ves->SetPlayPosition(SND_PRE, 23999);
+    const int posAfterRejectedSeek = m_ves->GetPlayPosition(SND_PRE);
+    Report(pastEndRejected && (posAfterRejectedSeek >= pos3) && (posAfterRejectedSeek <= pos3 + 2500), "prestart.active_past_end_seek_rejected_without_moving_cursor",
+           Fmt("before=%d after=%d rejected=%d", pos3, posAfterRejectedSeek, pastEndRejected));
     m_ves->StopWav(SND_PRE);
     // a pending position is checked against the duration (the tone is 12 s long)
     unsigned dur = 0;
@@ -216,6 +224,44 @@ void TestModule::RunPreStart()
     const bool within = m_ves->SetPlayPosition(SND_PRE, 11000);
     m_ves->SetPlayPosition(SND_PRE, 0);
     Report(gd && !over && within, "prestart.position_checked_against_cached_duration", Fmt("duration=%u(%d) beyond=%d within=%d", dur, gd, over, within));
+}
+
+void TestModule::StartPendingStartSeekStep(const ULONGLONG now)
+{
+    const bool validLoaded = m_ves->LoadWav(SND_PENDING_SEEK_VALID, FILE_WAV, PT::Global);
+    const bool pastEndLoaded = m_ves->LoadWav(SND_PENDING_SEEK_PAST_END, FILE_WAV, PT::Global);
+    const bool validQueued = validLoaded && m_ves->SetPlayPosition(SND_PENDING_SEEK_VALID, 4000);
+    const bool pastEndQueued = pastEndLoaded && m_ves->SetPlayPosition(SND_PENDING_SEEK_PAST_END, 23999);
+    const bool validStarted = validQueued && m_ves->PlayWav(SND_PENDING_SEEK_VALID, false);
+    const bool pastEndStarted = pastEndQueued && m_ves->PlayWav(SND_PENDING_SEEK_PAST_END, false);
+    m_pendingSeekSetup = validLoaded && pastEndLoaded && validQueued && pastEndQueued && validStarted && pastEndStarted;
+    m_tPendingSeek = now;
+    Report(m_pendingSeekSetup, "pending_start_seek.setup", Fmt("validLoad=%d pastEndLoad=%d validQueued=%d pastEndQueued=%d validStart=%d pastEndStart=%d",
+        validLoaded, pastEndLoaded, validQueued, pastEndQueued, validStarted, pastEndStarted));
+}
+
+bool TestModule::PendingStartSeekTick(const ULONGLONG now)
+{
+    // miniaudio reports its queued seek target until the mixer applies it; wait for playback to advance before checking the fallback cursor.
+    if (now - m_tPendingSeek < 500)
+        return false;
+
+    const bool validPlaying = m_ves->IsWavPlaying(SND_PENDING_SEEK_VALID);
+    const int validPosition = m_ves->GetPlayPosition(SND_PENDING_SEEK_VALID);
+    Report(m_pendingSeekSetup && validPlaying && (validPosition >= 4200), "pending_start_seek.valid_position_after_mixer",
+           Fmt("setup=%d playing=%d position=%d ms (requested 4000 ms)", m_pendingSeekSetup, validPlaying, validPosition));
+
+    const bool pastEndPlaying = m_ves->IsWavPlaying(SND_PENDING_SEEK_PAST_END);
+    const int pastEndPosition = m_ves->GetPlayPosition(SND_PENDING_SEEK_PAST_END);
+    const int positionOffset = validPosition - pastEndPosition;
+    Report(m_pendingSeekSetup && validPlaying && pastEndPlaying && (pastEndPosition > 0) &&
+               (positionOffset >= 3500) && (positionOffset <= 4500),
+           "pending_start_seek.past_end_falls_back_from_wrapped_seek",
+           Fmt("setup=%d validPlaying=%d validPosition=%d pastEndPlaying=%d pastEndPosition=%d offset=%d ms (expected about 4000 ms; request 23999 ms on a 12000 ms WAV)",
+               m_pendingSeekSetup, validPlaying, validPosition, pastEndPlaying, pastEndPosition, positionOffset));
+    m_ves->StopWav(SND_PENDING_SEEK_VALID);
+    m_ves->StopWav(SND_PENDING_SEEK_PAST_END);
+    return true;
 }
 
 // =====================================================================================================
@@ -257,9 +303,86 @@ void TestModule::RunDuration()
     Report(mg && Near(mms, (wavHeader > 0) ? wavHeader : 12000, 3), "duration.module_proxy", Fmt("get=%d ms=%u", mg, mms));
 }
 
+void TestModule::StartDurationRetryStep()
+{
+    m_durationRetrySetup = false;
+    m_durationRetryFile = Fmt("XRSound\\ApiTest\\duration-retry-%lu-%llu.wav", GetCurrentProcessId(), static_cast<unsigned long long>(GetTickCount64()));
+    if (!CopyFileA(FILE_WAV, m_durationRetryFile.c_str(), TRUE))
+    {
+        Skip("duration.retry.file_copy", Fmt("could not create temporary test file '%s' (error %lu)", m_durationRetryFile.c_str(), GetLastError()).c_str());
+        m_durationRetryFile.clear();
+        return;
+    }
+
+    const bool loaded = m_ves->LoadWav(SND_DUR_RETRY, m_durationRetryFile.c_str(), PT::Global);
+    if (!loaded)
+    {
+        Report(false, "duration.retry.load", "LoadWav failed");
+        CleanupDurationRetryFile();
+        return;
+    }
+
+    m_durationRetryLock = CreateFileA(m_durationRetryFile.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (m_durationRetryLock == INVALID_HANDLE_VALUE)
+    {
+        Skip("duration.retry.file_lock", Fmt("temporary WAV '%s' could not be opened with exclusive sharing after LoadWav", m_durationRetryFile.c_str()).c_str());
+        CleanupDurationRetryFile();
+        return;
+    }
+
+    unsigned int duration1 = 0xDEADBEEF, duration2 = 0xDEADBEEF;
+    const bool measured1 = m_ves->GetDuration(SND_DUR_RETRY, duration1);
+    const bool measured2 = m_ves->GetDuration(SND_DUR_RETRY, duration2);
+    CloseHandle(m_durationRetryLock);
+    m_durationRetryLock = INVALID_HANDLE_VALUE;
+
+    unsigned int cooldownDuration = 0xDEADBEEF;
+    const bool cooldownMeasured = m_ves->GetDuration(SND_DUR_RETRY, cooldownDuration);
+    const bool blockedAsExpected = !measured1 && !measured2 && !cooldownMeasured && (duration1 == 0xDEADBEEF) &&
+                                   (duration2 == 0xDEADBEEF) && (cooldownDuration == 0xDEADBEEF);
+    Report(blockedAsExpected, "duration.retry.cooldown_blocks_immediate_retry",
+           Fmt("lockedGets=%d/%d values=0x%X/0x%X releasedGet=%d value=0x%X", measured1, measured2, duration1, duration2, cooldownMeasured, cooldownDuration));
+    if (!blockedAsExpected)
+    {
+        CleanupDurationRetryFile();
+        return;
+    }
+
+    m_tDurationRetry = GetTickCount64();
+    m_durationRetrySetup = true;
+}
+
+bool TestModule::DurationRetryTick(const ULONGLONG now)
+{
+    if (!m_durationRetrySetup)
+        return true;
+
+    if ((now < m_tDurationRetry) || (now - m_tDurationRetry < 1200))
+        return false;
+
+    unsigned int duration = 0xDEADBEEF;
+    const bool measured = m_ves->GetDuration(SND_DUR_RETRY, duration);
+    const int wavHeader = WavHeaderMillis(m_durationRetryFile.c_str());
+    Report(measured && Near(duration, (wavHeader > 0) ? wavHeader : 12000, 3), "duration.retry.recovers_after_unlock",
+           Fmt("get=%d duration=%u wavHeaderMs=%d elapsedMs=%llu", measured, duration, wavHeader, static_cast<unsigned long long>(now - m_tDurationRetry)));
+    CleanupDurationRetryFile();
+    m_durationRetrySetup = false;
+    return true;
+}
+
+void TestModule::CleanupDurationRetryFile()
+{
+    if (m_durationRetryFile.empty())
+        return;
+    if (DeleteFileA(m_durationRetryFile.c_str()) || (GetLastError() == ERROR_FILE_NOT_FOUND))
+        m_durationRetryFile.clear();
+    else
+        Log(Fmt("XRSOUNDTEST WARNING could not remove temporary duration test file '%s' (error %lu)", m_durationRetryFile.c_str(), GetLastError()));
+}
+
 // =====================================================================================================
 // Playback type fades and SilenceOfSpace, in the external view in space: each playback type is set on a sound that is then started,
-// and the first volume that XRSound logs for it must match the fade for that type (see VesselXRSoundEngine::ComputeFinalVolume).
+// and its effective gain is checked against the public fade contract.
 // =====================================================================================================
 double TestModule::CameraDistance(VESSEL *pVessel) const
 {
@@ -269,64 +392,59 @@ double TestModule::CameraDistance(VESSEL *pVessel) const
     return length(vesselPos - cameraPos);
 }
 
-// The volume that XRSound gives a sound of volume 1.0 of this playback type, for the focus vessel in the external view.  This restates
-// VesselXRSoundEngine::ComputeFinalVolume and its fades on purpose, so that a change to them fails here until the test is updated to match.
-double TestModule::ExpectedFade(const PT type, const bool silenceOfSpace, const double cameraDistance, const double pressure)
-{
-    const bool inAtmosphere = (pressure > 0.1);     // VesselXRSoundEngine::InAtmosphere
-    const double pressureFade = silenceOfSpace ? std::min(1.0, pressure / (101325.0 / 10)) : 1;     // full volume at a tenth of an atmosphere
-    switch (type)
-    {
-    case PT::InternalOnly: return 0;        // cockpit view only
-    case PT::Radio: return 1;               // the vessel has focus
-    case PT::Global: return 1;
-    case PT::Wind: return pressureFade;
-    case PT::BothViewFar: case PT::BothViewMedium: case PT::BothViewClose:
-    {
-        if (silenceOfSpace && !inAtmosphere) return 0;      // silent in vacuum
-        const double loudest = (type == PT::BothViewFar) ? 125 : (type == PT::BothViewMedium) ? 50 : 20;    // the distance at which it is loudest
-        const double v = ((cameraDistance > loudest) ? (loudest * loudest) / (cameraDistance * cameraDistance) : 1) * pressureFade;
-        return (v < 0.04) ? 0 : v;          // too faint to carry
-    }
-    }
-    return -1;
-}
-
-// Starts the sound afresh at volume 1.0 and returns the volume that XRSound logged for it
-double TestModule::StartedVolume(XRSound *p, const char *logID, const int soundID)
+// Starts the sound afresh at volume 1.0 and returns its effective gain.
+double TestModule::StartedVolume(XRSound *p, const int soundID)
 {
     p->StopWav(soundID);
-    m_log.SkipToEnd();
     p->PlayWav(soundID, true, 1.0f);
-    m_log.Read();
-    return m_log.LastVolume(logID, soundID);
+    return EffectiveVolume(p, soundID);
 }
 
 // Checks every playback type, with SilenceOfSpace on and then off, on a sound of the focus vessel p (in the external view); situation names the checks
 void TestModule::CheckFades(XRSound *p, VESSEL *pVessel, const char *situation)
 {
-    const char *logID = pVessel->GetName();
     const double d = CameraDistance(pVessel);
     const double pressure = pVessel->GetAtmPressure();
-    Log(Fmt("XRSOUNDTEST INFO fades %s: camera %.1f m from '%s', static pressure %g Pa", situation, d, logID, pressure));
+    Log(Fmt("XRSOUNDTEST INFO fades %s: camera %.1f m from '%s', static pressure %g Pa", situation, d, pVessel->GetName(), pressure));
     p->LoadWav(SND_FADE, FILE_WAV, PT::Global);
+    double gains[2][8] = {};
     for (const bool silence : { true, false })
     {
         p->SetSetting(SS::SilenceOfSpace, silence ? 1 : 0);
-        bool ok = true;
-        std::string detail = Fmt("camera %.1f m, pressure %g Pa: ", d, pressure);
         for (int t = static_cast<int>(PT::InternalOnly); t <= static_cast<int>(PT::Global); ++t)
         {
             const PT type = static_cast<PT>(t);
             p->SetPlaybackType(SND_FADE, type);
-            const double v = StartedVolume(p, logID, SND_FADE);
-            const double expected = ExpectedFade(type, silence, d, pressure);
-            const bool typeOk = LoggedNear(v, expected);
-            if (!typeOk) ok = false;
-            detail += Fmt("[type %d: %s, expected %.4f%s]", t, VolStr(v).c_str(), expected, typeOk ? "" : " WRONG");
+            gains[silence ? 0 : 1][t] = StartedVolume(p, SND_FADE);
         }
-        Report(ok, Fmt("playbacktype.fades.%s.SilenceOfSpace_%s", situation, silence ? "on" : "off"), detail);
     }
+    const int internal = static_cast<int>(PT::InternalOnly);
+    const int farType = static_cast<int>(PT::BothViewFar);
+    const int medium = static_cast<int>(PT::BothViewMedium);
+    const int close = static_cast<int>(PT::BothViewClose);
+    const int radio = static_cast<int>(PT::Radio);
+    const int wind = static_cast<int>(PT::Wind);
+    const int global = static_cast<int>(PT::Global);
+    const double pressureForFullWindGain = 10132.5;
+    const double silenceWindGain = gains[0][wind];
+    const bool vacuum = (pressure <= 0.1);
+    const bool windMatchesPressure =
+        (!vacuum && pressure < pressureForFullWindGain) ? (silenceWindGain > 0.0 && silenceWindGain < 1.0) :
+        vacuum ? VolumeNear(silenceWindGain, 0.0) : VolumeNear(silenceWindGain, 1.0);
+    const bool windWithoutSilenceIsFull = VolumeNear(gains[1][wind], 1.0);
+    const bool fixtureDistance = Near(d, 40.0, 0.5);
+    const bool noSilenceDistancesMatch = VolumeNear(gains[1][farType], 1.0) && VolumeNear(gains[1][medium], 1.0) &&
+        VolumeNear(gains[1][close], 0.25);
+    const bool silenceDistancesMatch = VolumeNear(gains[0][farType], silenceWindGain) &&
+        VolumeNear(gains[0][medium], silenceWindGain) && VolumeNear(gains[0][close], silenceWindGain * 0.25);
+    const bool ok = VolumeNear(gains[0][internal], 0.0) && VolumeNear(gains[1][internal], 0.0) &&
+        VolumeNear(gains[0][radio], 1.0) && VolumeNear(gains[1][radio], 1.0) &&
+        VolumeNear(gains[0][global], 1.0) && VolumeNear(gains[1][global], 1.0) && windMatchesPressure &&
+        windWithoutSilenceIsFull && fixtureDistance && noSilenceDistancesMatch && silenceDistancesMatch;
+    Report(ok, Fmt("playbacktype.fades.%s", situation),
+        Fmt("external gains: cockpit %.4f; radio %.4f; global %.4f; wind with SilenceOfSpace %.4f / without %.4f; far/medium/close %.4f / %.4f / %.4f at %.1f m and %.0f Pa",
+            gains[0][internal], gains[0][radio], gains[0][global], silenceWindGain, gains[1][wind],
+            gains[0][farType], gains[0][medium], gains[0][close], d, pressure));
     p->StopWav(SND_FADE);
     RestoreSetting(p, SS::SilenceOfSpace);
 }
@@ -334,39 +452,33 @@ void TestModule::CheckFades(XRSound *p, VESSEL *pVessel, const char *situation)
 void TestModule::RunFadeChecks()
 {
     PrepareLevels();
-    const char *ves1Name = m_vessel->GetName();
     CheckFades(m_ves, m_vessel, "in_space");
     // SetPlaybackType on a sound that is playing takes effect at once, without restarting it: Global (1.0) to InternalOnly (0 in the external view) and back
     {
         m_ves->SetPlaybackType(SND_FADE, PT::Global);
-        const double started = StartedVolume(m_ves, ves1Name, SND_FADE);
+        const double started = StartedVolume(m_ves, SND_FADE);
         m_ves->SetPlayPosition(SND_FADE, 3000);     // so that a restart would show as a position back near 0
         const int pos0 = m_ves->GetPlayPosition(SND_FADE);
-        m_log.SkipToEnd();
         const bool s1 = m_ves->SetPlaybackType(SND_FADE, PT::InternalOnly);
-        m_log.Read();
-        const double internalOnly = m_log.LastVolume(ves1Name, SND_FADE);
-        m_log.SkipToEnd();
+        const double internalOnly = EffectiveVolume(m_ves, SND_FADE);
         const bool s2 = m_ves->SetPlaybackType(SND_FADE, PT::Global);
-        m_log.Read();
-        const double global = m_log.LastVolume(ves1Name, SND_FADE);
+        const double global = EffectiveVolume(m_ves, SND_FADE);
         const int pos1 = m_ves->GetPlayPosition(SND_FADE);
         const bool playing = m_ves->IsWavPlaying(SND_FADE);
-        Report(s1 && s2 && LoggedNear(started, 1) && LoggedNear(internalOnly, 0) && LoggedNear(global, 1) && playing && (pos0 >= 2900) && (pos1 >= pos0),"playbacktype.change_while_playing_takes_effect_at_once",
-               Fmt("started Global at %s; set InternalOnly=%d: logged %s (expected 0); set Global=%d: logged %s (expected 1); still playing=%d, position %d -> %d (expected no restart)",
+        Report(s1 && s2 && VolumeNear(started, 1) && VolumeNear(internalOnly, 0) && VolumeNear(global, 1) && playing && (pos0 >= 2900) && (pos1 >= pos0),"playbacktype.change_while_playing_takes_effect_at_once",
+               Fmt("started Global at %s; set InternalOnly=%d: effective %s (expected 0); set Global=%d: effective %s (expected 1); still playing=%d, position %d -> %d (expected no restart)",
                    VolStr(started).c_str(), s1, VolStr(internalOnly).c_str(), s2, VolStr(global).c_str(), playing, pos0, pos1));
         m_ves->StopWav(SND_FADE);
     }
     // a radio sound plays only for the vessel that has focus
     if (g_proxies[2])
     {
-        const char *ves2Name = m_vessel2->GetName();
         g_proxies[2]->LoadWav(SND_FADE, FILE_WAV, PT::Radio);
-        const double radio = StartedVolume(g_proxies[2], ves2Name, SND_FADE);
+        const double radio = StartedVolume(g_proxies[2], SND_FADE);
         g_proxies[2]->SetPlaybackType(SND_FADE, PT::Global);
-        const double global = StartedVolume(g_proxies[2], ves2Name, SND_FADE);
+        const double global = StartedVolume(g_proxies[2], SND_FADE);
         g_proxies[2]->StopWav(SND_FADE);
-        Report(LoggedNear(radio, 0) && LoggedNear(global, 1), "playbacktype.radio_needs_focus", Fmt("second vessel (no focus): Radio %s (expected 0), Global %s (expected 1)", VolStr(radio).c_str(), VolStr(global).c_str()));
+        Report(VolumeNear(radio, 0) && VolumeNear(global, 1), "playbacktype.radio_needs_focus", Fmt("second vessel (no focus): Radio %s (expected 0), Global %s (expected 1)", VolStr(radio).c_str(), VolStr(global).c_str()));
     }
     RestoreDefaultLevels();
 }

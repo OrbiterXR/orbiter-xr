@@ -176,8 +176,9 @@ int XRSoundEngine::GetPlayPosition(const int soundID)
         ISound* pISound = GetActiveISound(*pContext);
         if (pISound)   // is the sound playing (or paused)?
         {
-            // 2 millions seconds is 555 hours, so casting to a signed integer is (quite) sufficent here
-            retVal = static_cast<int>(pISound->getPlayPosition());
+            unsigned int positionMillis;
+            if (pISound->getPlayPosition(positionMillis))
+                retVal = static_cast<int>(positionMillis);
         }
     }
     return retVal;

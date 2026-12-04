@@ -1,6 +1,6 @@
 # XRSound API test (manual)
 
-`XRSoundApiTest` is an Orbiter plugin that calls the XRSound API the way an add-on does and checks every result. Run it by hand after a change to XRSound. It does not run in the build pipeline: it needs a running Orbiter, real vessels, real simulation frames, and a sound engine. The pipeline only builds it, so a change that breaks the XRSound API breaks the build.
+`XRSoundApiTest` is an Orbiter plugin that calls the XRSound API the way an add-on does and checks every result. Run it by hand after a change to XRSound. The plugin is always built, but the scenario is not run by CI: it needs a running Orbiter, real vessels, real simulation frames, and a sound engine. The Lua binding checks are separate in `Script/Tests/XRSoundApiTest.lua`.
 
 It checks:
 
@@ -27,7 +27,7 @@ It checks:
 
 ## Install the test
 
-The test is built with XRSound, but it is installed only when you ask for it. Configure once with the option on, then build and install as usual:
+The test is built with XRSound, but its plugin, test tones, and scenario are installed only when you enable the `XRSOUND_INSTALL_API_TEST` CMake option. Configure once with the option on, then build and install as usual:
 
 ```
 cmake --preset windows-x64-debug -DXRSOUND_INSTALL_API_TEST=ON
@@ -47,7 +47,7 @@ Run the test from the installed Orbiter. The build folder's Orbiter also has the
 
 1. Start `Orbiter.exe` from the installed folder.
 2. On the Launchpad's **Modules** tab, turn on **XRSound** and **XRSoundApiTest**.
-3. Launch the scenario **Tests > Manual > XRSound API Test**. It has two Delta-gliders in Earth orbit, GL-01 and GL-02, and a third, GL-03, at Cape Canaveral.
+3. Launch the scenario **Tests > Manual > XRSound API Test**. Its `BEGIN_XRSoundApiTest` section contains the `RUN` opt-in marker. The plugin stays inactive in scenarios without this marker and skips an opted-in scenario unless it has exactly the expected three DeltaGliders with GL-01 focused. The scenario has two Delta-gliders in Earth orbit, GL-01 and GL-02, and a third, GL-03, at Cape Canaveral.
 4. Leave it alone for about 3 minutes. Don't press keys or change the camera: the test drives everything itself, so that XRSound has a reason to play each sound.
    - **GL-01:** it fires GL-01's main engine and RCS, switches its RCS mode, lowers and raises its gear, and turns its autopilots on and off.
    - **Simulation:** it switches to the cockpit view and back, and runs at 100x time acceleration for a moment. It also pauses the simulation for about 4 seconds.
@@ -81,7 +81,7 @@ To check that add-ons built against XRSound 4.1 still work with an older XRSound
 
 ## Notes
 
-- **XRSound.log:** the test reads the volumes that XRSound logs to `XRSound.log`, because the API reports only the levels that go into a volume, not the volume itself. For that it turns on XRSound's verbose logging for most of the run, and its animation and thruster logging for a few seconds, so `XRSound.log` grows by a thousand lines or so. (A Debug build of XRSound starts with verbose logging on, whatever `XRSound.cfg` says.)
+- **XRSound.log:** applied-volume checks use `GetEffectiveVolume`; the test reads the log only for behavior with no public API, such as selected music filenames and whether verbose logging emits volume records. It turns on verbose logging for most of the run, and animation and thruster logging for a few seconds, so `XRSound.log` grows by a thousand lines or so. (A Debug build of XRSound starts with verbose logging on, whatever `XRSound.cfg` says.)
 - **Orbiter's damage simulation:** if it's on, GL-03 can be damaged while the test holds it at reentry speed. That doesn't affect any check.
 - **What the test leaves changed:** it changes nothing on disk, but the running session is left changed:
   - The built-in sounds it checked get their usual playback type back, but as an override, because the API has no way to remove one. They sound the same.
