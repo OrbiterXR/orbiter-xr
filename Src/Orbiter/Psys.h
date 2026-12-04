@@ -52,6 +52,7 @@ public:
 	CelestialBody *GetGravObj (const char *name, bool ignorecase = false) const;
 	inline CelestialBody *GetGravObj (int i) const { return celestials[i]; }
 	// Return pointer to 'massive' object by name or index, or 0 if not present
+	const CelestialBody *FindCelestialBody (OBJHANDLE handle) const;
 
 	size_t nPlanet() const { return planets.size(); }
 	Planet *GetPlanet (const char *name, bool ignorecase = false);

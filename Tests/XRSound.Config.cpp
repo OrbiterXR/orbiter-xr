@@ -535,6 +535,29 @@ TEST_CASE("TrimString strips surrounding whitespace in place", "[xrsound]")
 	CHECK(std::string(blank).empty());
 }
 
+TEST_CASE("ParseFailed keeps a default-file error through an override and clears it on the next default parse", "[xrsound]")
+{
+	const auto prefix = "XRSound.Config.cycle-" + std::to_string(GetCurrentProcessId());
+	const auto defaultFile = fs::temp_directory_path() / (prefix + ".cfg");
+	const auto overrideFile = fs::temp_directory_path() / (prefix + ".override.cfg");
+	std::ofstream(defaultFile) << "[SECTION]\nmissing equals sign\n";
+	std::ofstream(overrideFile) << "[SECTION]\nGood = 1\n";
+
+	TestParser parser(defaultFile.string().c_str(), nullptr);
+	CHECK_FALSE(parser.ParseFile());
+	CHECK(parser.ParseFailed());
+
+	CHECK(parser.ParseFile(overrideFile.string().c_str()));
+	CHECK(parser.ParseFailed());
+
+	std::ofstream(defaultFile) << "[SECTION]\nGood = 2\n";
+	CHECK(parser.ParseFile());
+	CHECK_FALSE(parser.ParseFailed());
+
+	fs::remove(defaultFile);
+	fs::remove(overrideFile);
+}
+
 TEST_CASE("Long config diagnostics are logged in full", "[xrsound]")
 {
 	const fs::path cfg = fs::temp_directory_path() / "XRSound.Config.test.cfg";

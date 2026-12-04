@@ -458,8 +458,9 @@ DLLEXPORT void oapiGetFocusRelativeVel (OBJHANDLE hRef, VECTOR3 *vel)
 
 DLLEXPORT void oapiGetBarycentre (OBJHANDLE hObj, VECTOR3 *bary)
 {
-	if (((Body*)hObj)->s0) {
-		Vector b(((CelestialBody*)hObj)->Barycentre());
+	const auto *body = g_psys ? g_psys->FindCelestialBody (hObj) : nullptr;
+	if (body && body->s0) {
+		const Vector b = body->Type() == OBJTP_STAR ? Vector() : body->Barycentre();
 		bary->x = b.x, bary->y = b.y, bary->z = b.z;
 	}
 }

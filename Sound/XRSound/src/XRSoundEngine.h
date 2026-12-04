@@ -304,7 +304,7 @@ public:
     XRSound::PlaybackType EffectivePlaybackTypeFor(const WavContext &context) const;
 
     // Applies the final level, tracks shared music ownership, and logs starts plus explicit runtime changes when verbose logging is enabled. Per-frame fades are not logged.
-    void ApplyFinalVolume(const WavContext &context, ISound *pISound, const bool bLogChange);
+    void ApplyFinalVolume(const WavContext &context, ISound *pISound, const bool bLogChange, const bool bExplicitPlay = false);
 
     // Reapplies the final level to an active sound without changing its other playback state.
     void ReapplyVolume(WavContext &context);
@@ -351,7 +351,7 @@ protected:
     // Protected abstract methods -- these are not exposed via the XRSoundEngine interface.
     //=====================================================================================
     virtual void FreeResources() = 0;  // NOTE: *always* use this method to release XRSoundEngine resources before deleting it; invoked from our static DestroyInstance method.
-    virtual void UpdateSoundState(WavContext &context) = 0;
+    virtual void UpdateSoundState(WavContext &context, const bool bExplicitPlay = false) = 0;
 
     WavContext *FindWavContext(const int soundID);
     static bool StopWavImpl(WavContext *pContext, XRSoundEngine *pEngine);
