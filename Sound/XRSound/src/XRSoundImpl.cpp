@@ -49,6 +49,8 @@ bool XRSoundImpl::Initialize(VESSEL *pVessel)
         {
             // Log both this vessel's XRSound.lib version and the XRSound.dll version
             // Note: in order to maximize cross-compiler version linking compatibility, we don't want to use any msvcrt functions in this library, so we can't use sprintf here.
+            // The messages go through oapiWriteLogV("%s", ...) because oapiWriteLog treats its text as a printf format in Orbiter 2024 and older,
+            // so a '%' in a vessel or module name would garble the line or crash Orbiter.
             const float dllVersion = GetVersion();
             _ASSERTE(dllVersion > 0);
             char messageBuf[512];
@@ -168,7 +170,9 @@ bool XRSoundImpl::PlayWav(const int soundID, const bool bLoop, const float volum
     if (IsDefaultSoundOrGroup(soundID))
         return false;    // cannot manually affect default sounds or group sounds from client code side
 
-    return m_pEngine->PlayWav(soundID, bLoop, volume);
+    // Pre-4.1 DLLs interpret -1 as a volume; omitted volume arguments previously meant 1.0.
+    const float effectiveVolume = ((volume == UseStoredVolume) && !HaveMinDLLVersion(4.1f)) ? 1.0f : volume;
+    return m_pEngine->PlayWav(soundID, bLoop, effectiveVolume);
 }
 
 // Stop playing the wav file with the specified ID.
@@ -352,6 +356,119 @@ int XRSoundImpl::GetPlayPosition(const int soundID)
         return 0;
 
     return m_pEngine->GetPlayPosition(soundID);
+}
+
+// The float literal matters: 4.1f promoted to double is slightly less than the double literal 4.1.
+bool XRSoundImpl::SetVolume(const VolumeType type, const float level)
+{
+    if (!HaveMinDLLVersion(4.1f))
+        return false;
+
+    return m_pEngine->SetVolumeByType(type, level);
+}
+
+bool XRSoundImpl::GetVolume(const VolumeType type, float &level) const
+{
+    if (!HaveMinDLLVersion(4.1f))
+        return false;
+
+    return m_pEngine->GetVolumeByType(type, level);
+}
+
+bool XRSoundImpl::SetVolume(const int soundID, const float volume)
+{
+    if (!HaveMinDLLVersion(4.1f))
+        return false;
+
+    return m_pEngine->SetSoundVolume(soundID, volume);
+}
+
+bool XRSoundImpl::GetVolume(const int soundID, float &volume) const
+{
+    if (!HaveMinDLLVersion(4.1f))
+        return false;
+
+    return m_pEngine->GetSoundVolume(soundID, volume);
+}
+
+bool XRSoundImpl::SetPlaybackType(const int soundID, const PlaybackType playbackType)
+{
+    if (!HaveMinDLLVersion(4.1f))
+        return false;
+
+    return m_pEngine->SetSoundPlaybackType(soundID, playbackType);
+}
+
+bool XRSoundImpl::GetPlaybackType(const int soundID, PlaybackType &playbackType) const
+{
+    if (!HaveMinDLLVersion(4.1f))
+        return false;
+
+    return m_pEngine->GetSoundPlaybackType(soundID, playbackType);
+}
+
+bool XRSoundImpl::GetDuration(const int soundID, unsigned int &durationMillis)
+{
+    if (!HaveMinDLLVersion(4.1f))
+        return false;
+
+    return m_pEngine->GetSoundDuration(soundID, durationMillis);
+}
+
+bool XRSoundImpl::SetSetting(const Setting setting, const double value)
+{
+    if (!HaveMinDLLVersion(4.1f))
+        return false;
+
+    return m_pEngine->SetSettingNumber(setting, value);
+}
+
+bool XRSoundImpl::GetSetting(const Setting setting, double &value) const
+{
+    if (!HaveMinDLLVersion(4.1f))
+        return false;
+
+    return m_pEngine->GetSettingNumber(setting, value);
+}
+
+bool XRSoundImpl::SetSetting(const Setting setting, const char *pValue)
+{
+    if (!pValue || !HaveMinDLLVersion(4.1f))
+        return false;
+
+    return m_pEngine->SetSettingString(setting, pValue);
+}
+
+bool XRSoundImpl::GetSetting(const Setting setting, char *pBuffer, const int bufferLength) const
+{
+    if (!pBuffer || (bufferLength <= 0) || !HaveMinDLLVersion(4.1f))
+        return false;
+
+    return m_pEngine->GetSettingString(setting, pBuffer, bufferLength);
+}
+
+bool XRSoundImpl::GetDefaultVolume(const VolumeType type, float &level) const
+{
+    if (!HaveMinDLLVersion(4.1f))
+        return false;
+
+    return m_pEngine->GetDefaultVolumeByType(type, level);
+}
+
+bool XRSoundImpl::GetDefaultSetting(const Setting setting, double &value) const
+{
+    if (!HaveMinDLLVersion(4.1f))
+        return false;
+
+    return m_pEngine->GetDefaultSettingNumber(setting, value);
+}
+
+bool XRSoundImpl::GetDefaultSetting(const Setting setting, char *pBuffer, const int bufferLength) const
+{
+    if (!pBuffer || (bufferLength <= 0) || !HaveMinDLLVersion(4.1f))
+        return false;
+
+    return m_pEngine->GetDefaultSettingString(setting, pBuffer, bufferLength);
 }
 
 //===========================================================================================

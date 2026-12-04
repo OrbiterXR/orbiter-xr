@@ -37,8 +37,8 @@ ConfigFileParser::ConfigFileParser(const char *pDefaultFilename, const char *pLo
         m_pLogFile = fopen(pLogFilename, "a+t");
         if (m_pLogFile == nullptr)
         {
-            const std::string message = FormatString("Error opening log file '%s' for writing; attempting to continue", pLogFilename);
-            MessageBox(nullptr, message.c_str(), "XR Framework Warning", MB_OK | MB_SETFOREGROUND);
+            const std::string csMsg = XRSOUND_FORMAT("Error opening log file '%s' for writing; attempting to continue", pLogFilename);
+            MessageBox(nullptr, csMsg.c_str(), "XR Framework Warning", MB_OK | MB_SETFOREGROUND);
         }
     }
 }
@@ -65,14 +65,19 @@ bool ConfigFileParser::ParseFile(const char *pFilename)
 
     const bool bParsingOverrideFile = (_stricmp(pFilename, GetDefaultFilename()) != 0);  // true if we are parsing an override file
 
+    // Parsing the default file starts a new parse cycle (default file + optional override files), so forget any failure from an earlier cycle.
+    // An override file parse never clears the flag, so a failure in the default file is still reported after the override is parsed.
+    if (!bParsingOverrideFile)
+        m_parseFailed = false;
+
     // open the config file
-    WriteLog(FormatString("Parsing config file '%s'", pFilename).c_str());
+    WriteLog(XRSOUND_FORMAT("Parsing config file '%s'", pFilename).c_str());
 
     FILE *pFile = fopen(pFilename, "rt");
 
     if (pFile == nullptr)
     {
-        WriteLog(FormatString("ERROR: fopen failed for '%s'; GetLastError=0x%X", pFilename, GetLastError()).c_str());
+        WriteLog(XRSOUND_FORMAT("ERROR: fopen failed for '%s'; GetLastError=0x%X", pFilename, GetLastError()).c_str());
         m_parseFailed = true;
         return false;       // could not open file
     }
@@ -129,9 +134,7 @@ bool ConfigFileParser::ParseFile(const char *pFilename)
             const char *pEquals = strchr(m_buffer, '=');
             if (pEquals == nullptr)
             {
-                char temp[256];
-                snprintf(temp, sizeof(temp), "Error parsing line #%d of file '%s': missing '=' character.  Line='%s'", lineNumber, pFilename, m_buffer);
-                WriteLog(temp);
+                WriteLog(XRSOUND_FORMAT("Error parsing line #%d of file '%s': missing '=' character.  Line='%s'", lineNumber, pFilename, m_buffer).c_str());
                 retVal = false;
                 continue;  // do NOT stop parsing; just skip to the next line
             }
@@ -140,7 +143,7 @@ bool ConfigFileParser::ParseFile(const char *pFilename)
             const int nameLength = static_cast<int>((pEquals - m_buffer));    // # of chars in parsed name
             if (nameLength >= MAX_NAME_LENGTH)
             {
-                WriteLog(FormatString("Error parsing line #%d of file '%s': name parameter too long (exceeds %d characters).  Line='%s'",
+                WriteLog(XRSOUND_FORMAT("Error parsing line #%d of file '%s': name parameter too long (exceeds %d characters).  Line='%s'",
                     lineNumber, pFilename, MAX_NAME_LENGTH, m_buffer).c_str());
                 retVal = false;
                 continue;  // do NOT stop parsing; just skip to the next line
@@ -151,7 +154,7 @@ bool ConfigFileParser::ParseFile(const char *pFilename)
             const int valueLength = static_cast<int>(strlen(pValue));
             if (valueLength >= MAX_VALUE_LENGTH)
             {
-                WriteLog(FormatString("Error parsing line #%d of file '%s': value parameter too long (exceeds %d characters).  Line='%s'",
+                WriteLog(XRSOUND_FORMAT("Error parsing line #%d of file '%s': value parameter too long (exceeds %d characters).  Line='%s'",
                     lineNumber, pFilename, MAX_VALUE_LENGTH, m_buffer).c_str());
                 retVal = false;
                 continue;  // do NOT stop parsing; just skip to the next line
@@ -170,7 +173,7 @@ bool ConfigFileParser::ParseFile(const char *pFilename)
             // invoke the subclass to parse these values
             if (ParseLine(m_section, m_parsedName, m_parsedValue, bParsingOverrideFile) == false)
             {
-                WriteLog(FormatString("Name/Value error parsing line #%d of file '%s': Line='%s'.  Check the above log message for details.",
+                WriteLog(XRSOUND_FORMAT("Name/Value error parsing line #%d of file '%s': Line='%s'.  Check the above log message for details.",
                     lineNumber, pFilename, m_buffer).c_str());
                 retVal = false;
                 continue;  // do NOT stop parsing; just skip to the next line
@@ -186,7 +189,7 @@ bool ConfigFileParser::ParseFile(const char *pFilename)
     fclose(pFile);
     if (retVal)     // success?
     {
-        WriteLog(FormatString("Successfully parsed configuration file '%s'", pFilename).c_str());
+        WriteLog(XRSOUND_FORMAT("Successfully parsed configuration file '%s'", pFilename).c_str());
     }
     else
         m_parseFailed = true;
@@ -270,18 +273,36 @@ void ConfigFileParser::WriteLog(const char *pMsg) const
     auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
         now.time_since_epoch()) % 1000;
 
-    std::string csPrefix;
-    if (!GetLogPrefix().empty())
-        csPrefix = FormatString("[%s] ", GetLogPrefix().c_str());
-
-    const std::string csMsg = FormatString("%02d.%02d.%04d %02d:%02d:%02d.%03d - %s%s\n",
-        tm.tm_mon + 1, tm.tm_mday, tm.tm_year + 1900, 
-        tm.tm_hour, tm.tm_min, tm.tm_sec, (int)ms.count(),
-        csPrefix.c_str(), pMsg);
+    const std::string &logPrefix = GetLogPrefix();
+    const char *pPrefixStart = logPrefix.empty() ? "" : "[";
+    const char *pPrefixEnd = logPrefix.empty() ? "" : "] ";
+    const auto formatRecord = [&](char *pBuffer, const size_t bufferLength)
+    {
+        return snprintf(pBuffer, bufferLength, "%02d.%02d.%04d %02d:%02d:%02d.%03d - %s%s%s%s\n",
+            tm.tm_mon + 1, tm.tm_mday, tm.tm_year + 1900,
+            tm.tm_hour, tm.tm_min, tm.tm_sec, (int)ms.count(),
+            pPrefixStart, logPrefix.c_str(), pPrefixEnd, pMsg);
+    };
+    // Use a stack buffer for typical log lines and allocate only for oversized diagnostics.
+    char csMsg[1024];
+    int formattedLength = formatRecord(csMsg, sizeof(csMsg));
+    const char *pFormattedMessage = csMsg;
+    std::string longMessage;
+    if (formattedLength < 0)
+    {
+        return;     // the literal format and argument types are fixed, so this indicates a runtime formatting error
+    }
+    else if (static_cast<size_t>(formattedLength) >= sizeof(csMsg))
+    {
+        longMessage.resize(static_cast<size_t>(formattedLength) + 1);
+        formatRecord(longMessage.data(), longMessage.size());
+        longMessage.resize(static_cast<size_t>(formattedLength));
+        pFormattedMessage = longMessage.c_str();
+    }
 
     // no point in checking for error here
-    OutputDebugString(csMsg.c_str());   // send to debug console
-    fwrite(csMsg.c_str(), 1, csMsg.size(), m_pLogFile);
+    OutputDebugString(pFormattedMessage);   // send to debug console
+    fwrite(pFormattedMessage, 1, static_cast<size_t>(formattedLength), m_pLogFile);
 
     // flush to disk in case we crash or are terminated
     fflush(m_pLogFile);
@@ -294,12 +315,12 @@ bool ConfigFileParser::ValidateInt(const int value, const int min, const int max
 
     if (value < min)
     {
-        WriteLog(FormatString("Integer value '%d' is below minimum value of '%d'", value, min).c_str());
+        WriteLog(XRSOUND_FORMAT("Integer value '%d' is below minimum value of '%d'", value, min).c_str());
         retVal = false;
     }
     else if (value > max)
     {
-        WriteLog(FormatString("Integer value '%d' is above maximum value of '%d'", value, max).c_str());
+        WriteLog(XRSOUND_FORMAT("Integer value '%d' is above maximum value of '%d'", value, max).c_str());
         retVal = false;
     }
 
@@ -313,12 +334,12 @@ bool ConfigFileParser::ValidateDouble(const double value, const double min, cons
 
     if (value < min)
     {
-        WriteLog(FormatString("Double value '%lf' is below minimum value of '%lf'", value, min).c_str());
+        WriteLog(XRSOUND_FORMAT("Double value '%lf' is below minimum value of '%lf'", value, min).c_str());
         retVal = false;
     }
     else if (value > max)
     {
-        WriteLog(FormatString("Double value '%lf' is above maximum value of '%lf'", value, max).c_str());
+        WriteLog(XRSOUND_FORMAT("Double value '%lf' is above maximum value of '%lf'", value, max).c_str());
         retVal = false;
     }
 
@@ -332,12 +353,12 @@ bool ConfigFileParser::ValidateFloat(const float value, const float min, const f
 
     if (value < min)
     {
-        WriteLog(FormatString("Float value '%f' is below minimum value of '%f'", value, min).c_str());
+        WriteLog(XRSOUND_FORMAT("Float value '%f' is below minimum value of '%f'", value, min).c_str());
         retVal = false;
     }
     else if (value > max)
     {
-        WriteLog(FormatString("Float value '%f' is above maximum value of '%f'", value, max).c_str());
+        WriteLog(XRSOUND_FORMAT("Float value '%f' is above maximum value of '%f'", value, max).c_str());
         retVal = false;
     }
 

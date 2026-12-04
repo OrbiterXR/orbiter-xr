@@ -57,6 +57,19 @@ public:
     virtual bool SetDefaultSoundGroupFolder(const XRSound::DefaultSoundID groupSoundID, const char *pSubfolderPath) override;
     virtual const char *GetDefaultSoundGroupFolder(const XRSound::DefaultSoundID groupSoundID) const override;
 
+    // Returns whether soundID is assigned to an animation on this vessel.
+    virtual bool IsAnimationSoundID(const int soundID) const override;
+
+    // Returns the sound's gain after distance, pressure, view, and focus fades.
+    virtual float ComputeFinalVolume(const WavContext &context) override;
+
+    // This vessel plays the shared music slot while it has focus (see XRSoundEngine::PlaysMusicSlot).
+    virtual bool PlaysMusicSlot() const override;
+
+    // The first refresh is due immediately. Later updates use the vessel's active interval.
+    bool IsRefreshDue(const double simt) const { return (simt >= m_nextRefreshSimt); }
+    void ScheduleNextRefresh(const double simt) { m_nextRefreshSimt = simt + m_active.UpdateInterval; }
+
     void LoadGlobalSounds();
     virtual void LoadDefaultSounds();  // subclasses, if there ever are any, would probably want to override this method
     virtual void FreeDefaultSounds();
@@ -142,6 +155,13 @@ protected:
     virtual void UpdateSoundState(WavContext &context) override;
 
     void UpdateAllSoundStates();   // invoked every frame from clbkPreStep
+
+    // Applies the vessel-only side effects of a setting that was just changed in this vessel's active values (rescheduling random groups)
+    virtual void OnSettingChanged(const XRSound::Setting setting) override;
+
+    // Reschedules the next clip of the supplied random group (RadioATCGroup or CabinAmbienceGroup) using the current delay settings, measured from now.
+    void RescheduleRandomGroup(const int groupSoundID);
+
     void PollAllAnimationStates();
     void FadeVolumeForDistanceAndPressure(float &volume, const double maxLoudnessDistance);
     void FadeVolumeForPressure(float &volume);
@@ -170,6 +190,7 @@ private:
     VesselXRSoundEngine(const OBJHANDLE hVessel);
     virtual ~VesselXRSoundEngine() override;
 
+    double m_nextRefreshSimt = 0;      // absolute sim time at which XRSoundDLL::clbkPreStep next refreshes this vessel (see IsRefreshDue)
     std::string m_csCachedVesselName;  // used by GetVesselName
     std::string m_csCachedVesselClass;
 };

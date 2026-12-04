@@ -44,6 +44,8 @@ ModuleXRSoundEngine::ModuleXRSoundEngine(const char *pUniqueModuleName) :
     // Note: there are no "overrides" applicable to modules, so there is no need to parse module configuration override .cfg files
     m_pConfig = new XRSoundConfigFileParser();  // for [SYSTEM] settings and logging
     m_pConfig->ParseModuleSoundConfig(pUniqueModuleName);
+
+    InitializeActiveValues();
 }
 
 // Destructor
@@ -55,7 +57,7 @@ ModuleXRSoundEngine::~ModuleXRSoundEngine()
 // Only invoked by our base class's static DestroyInstance method
 void ModuleXRSoundEngine::FreeResources()
 {
-    s_globalConfig.WriteLog(FormatString("ModuleXRSoundEngine::FreeResources: freeing XRSound engine resources for module '%s'",
+    s_globalConfig.WriteLog(XRSOUND_FORMAT("ModuleXRSoundEngine::FreeResources: freeing XRSound engine resources for module '%s'",
         m_csModuleName.c_str()).c_str());
 
     // stop all of this module's sounds and free all sound resources for them
@@ -92,15 +94,22 @@ void ModuleXRSoundEngine::UpdateSoundState(WavContext &context)
 {
     // NOTE: If you update this method, check/update the same method in VesselXRSoundEngine as well.
 
+    // The shared music slot belongs to a vessel.
+    if (IsMusicSlotContext(context) && !PlaysMusicSlot())
+        return;
+
     ISound *pISound = context.pISound;  // will be nullptr if sound was never played yet, or was stopped before finishing
     if (pISound)    // sound was marked to play or is playing now?
     {
         if (!pISound->isFinished())
         {
             // update the state for this sound
-            pISound->setVolume(context.volume);  // Note: context.volume has already been adjusted for MasterVolume setting in config
+            ApplyFinalVolume(context, pISound, false);
             pISound->setIsLooped(context.bLoop);
-            pISound->setIsPaused(context.bPaused);
+
+            // Preserve the simulation pause on existing sounds.
+            if (context.bPaused || !oapiGetPause())
+                pISound->setIsPaused(context.bPaused);
         }
         else
         {
