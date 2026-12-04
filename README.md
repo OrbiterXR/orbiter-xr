@@ -8,7 +8,7 @@ Orbiter is a free spaceflight simulator based on Newtonian mechanics. Its playgr
 
 ## Installation
 
-The first release, **OrbiterXR 2027**, requires 64-bit Windows and an x64 processor.
+OrbiterXR requires 64-bit Windows and an x64 processor.
 
 1. Download the Windows simulator ZIP from [OrbiterXR Releases](https://github.com/OrbiterXR/orbiter-xr/releases) and extract it to a writable folder such as `C:\OrbiterXR`.
 2. Install the [standard planetary textures](https://downloads.alteaaerospace.com/Orbiter-standard-textures.zip). Extract the ZIP into the folder containing `Orbiter.exe` so its `Textures` folder merges with the existing one.
