@@ -5,18 +5,15 @@
 
 #pragma once
 
-#include <cstdarg>
 #include <cstdio>
 #include <string>
 
-inline std::string FormatStringUnchecked(const char *pFormat, ...)
+namespace XRSoundFormatDetail
 {
-    va_list args;
-    va_start(args, pFormat);
-    va_list argsCopy;
-    va_copy(argsCopy, args);    // sizing consumes its copy; keep args for formatting
-    const int length = vsnprintf(nullptr, 0, pFormat, argsCopy);
-    va_end(argsCopy);
+template <typename... Args>
+inline std::string FormatUnchecked(const char *pFormat, Args&&... args)
+{
+    const int length = std::snprintf(nullptr, 0, pFormat, args...);
 
     std::string result;
     if (length < 0)
@@ -27,12 +24,12 @@ inline std::string FormatStringUnchecked(const char *pFormat, ...)
     else if (length > 0)
     {
         result.resize(static_cast<size_t>(length) + 1);
-        vsnprintf(result.data(), result.size(), pFormat, args);
+        std::snprintf(result.data(), result.size(), pFormat, args...);
         result.resize(static_cast<size_t>(length));
     }
-    va_end(args);
     return result;
+}
 }
 
 // Keep MSVC's printf argument checks while formatting through a variadic helper.
-#define FormatString(...) (static_cast<void>(sizeof(snprintf(nullptr, 0, __VA_ARGS__))), FormatStringUnchecked(__VA_ARGS__))
+#define XRSOUND_FORMAT(...) (static_cast<void>(sizeof(snprintf(nullptr, 0, __VA_ARGS__))), XRSoundFormatDetail::FormatUnchecked(__VA_ARGS__))
