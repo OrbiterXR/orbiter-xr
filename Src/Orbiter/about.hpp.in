@@ -4,6 +4,9 @@
 #ifndef CRYPTSTRING_H
 #define CRYPTSTRING_H
 
+// From -DORBITER_VERSION, which only release builds set: see /cmake/OrbiterVersion.cmake
+#define ORBITER_DISPLAY_NAME "@ORBITER_DISPLAY_NAME@"
+
 #define SIG1A "(c) 2000-2026 Martin Schweiger"
 
 #define SIG1B "Copyright (c) 2000-2026 Martin Schweiger"

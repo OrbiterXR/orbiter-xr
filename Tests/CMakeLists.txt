@@ -85,6 +85,8 @@ add_core_test_file(Orbiter.Config
 	${ORBITER_SOURCE_ROOT_DIR}/Src/Orbiter/Config.cpp
 	${ORBITER_SOURCE_ROOT_DIR}/Src/Orbiter/Vecmat.cpp
 )
+add_test(NAME Orbiter.Version COMMAND ${CMAKE_COMMAND} -P ${CMAKE_CURRENT_SOURCE_DIR}/Orbiter.Version.cmake)
+set_tests_properties(Orbiter.Version PROPERTIES TIMEOUT 30)
 if(ORBITER_BUILD_XRSOUND)
 	add_core_test_file(XRSound.Config
 		${ORBITER_SOURCE_ROOT_DIR}/Sound/XRSound/src/XRSoundConfigFileParser.cpp

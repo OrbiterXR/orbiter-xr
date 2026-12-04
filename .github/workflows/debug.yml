@@ -6,8 +6,7 @@ on:
       version:
         required: true
         type: string
-        default: 2024.1.0
-        description: Release tag. Recommended format year.month.version
+        description: Release tag and version, MAJOR.MINOR.PATCH[-prerelease], e.g. 2027.1.0-beta1
 
 run-name: Debug ${{ inputs.version }}
 
@@ -23,6 +22,7 @@ jobs:
       configuration: 'debug'
       upload: true
       docs: false
+      version: ${{ inputs.version }}
 
   package:
     name: Package
@@ -45,8 +45,9 @@ jobs:
       uses: softprops/action-gh-release@v3
       with:
         tag_name: ${{ inputs.version }}
-        prerelease: false
-        make_latest: true
+        # Keep in step with release.yml: Debug may attach to a release that Release already published
+        prerelease: ${{ contains(inputs.version, '-') }}
+        make_latest: ${{ !contains(inputs.version, '-') }}
         target_commitish: ${{ github.sha }}
         name: OrbiterXR ${{ inputs.version }}
         files: |
