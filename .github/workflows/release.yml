@@ -1,6 +1,6 @@
 name: Release
 
-on: 
+on:
   workflow_dispatch:
     inputs:
       version:
@@ -11,43 +11,42 @@ on:
 run-name: Release ${{ inputs.version }}
 
 permissions:
-  actions: read
   contents: write
 
 jobs:
   build:
     name: Build
+    strategy:
+      matrix:
+        configuration: [release, debug]
     uses: ./.github/workflows/reusable-build.yml
     with:
+      configuration: ${{ matrix.configuration }}
       upload: true
-      docs: true
+      docs: ${{ matrix.configuration == 'release' }}
       version: ${{ inputs.version }}
 
-  package:
-    name: Package
+  publish:
+    name: Publish
     needs: [build]
     runs-on: ubuntu-latest
-    permissions:
-      actions: read
-      contents: write
     steps:
     - uses: actions/download-artifact@v8
       with:
-        name: OrbiterXR-x64
-        path: OrbiterXR-x64
+        pattern: OrbiterXR-x64*
+        merge-multiple: true
 
-    - run: |
-        find .
-        mv OrbiterXR-x64/OrbiterXR.zip OrbiterXR-x64.zip
-
-    - name: "Create release"
-      uses: softprops/action-gh-release@v3
-      with:
-        tag_name: ${{ inputs.version }}
+    # gh publishes only after every asset is uploaded, as immutable releases require
+    - name: Create release
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+        VERSION: ${{ inputs.version }}
+      run: |
         # A -suffix marks a prerelease, which GitHub never shows as the latest release
-        prerelease: ${{ contains(inputs.version, '-') }}
-        make_latest: ${{ !contains(inputs.version, '-') }}
-        target_commitish: ${{ github.sha }}
-        name: OrbiterXR ${{ inputs.version }}
-        files: |
-          OrbiterXR-x64.zip
+        case "$VERSION" in
+          *-*) channel=(--prerelease --latest=false) ;;
+          *)   channel=(--latest) ;;
+        esac
+        gh release create "$VERSION" OrbiterXR-x64.zip OrbiterXR-x64-debug.zip \
+          --target "$GITHUB_SHA" --title "OrbiterXR $VERSION" --notes "" "${channel[@]}"
