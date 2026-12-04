@@ -27,7 +27,7 @@ class ISound;
 class ISoundEngine;
 #ifdef XRSOUND_DLL_BUILD
 #include "XRSoundConfigFileParser.h"
-#include "Utils/FormatString.h"     // for VERBOSE_LOG; XRSound.lib never formats log text, so it never sees this header
+#include "Utils/FormatString.h"     // for VERBOSE_LOG
 #else
 // we're compiling XRSoundLib, so all we need is a forward reference (and we don't want to include the full class definition on the .lib side!)
 class XRSoundConfigFileParser;
@@ -63,7 +63,7 @@ struct WavContext
         return (bHasPlaybackTypeOverride ? playbackTypeOverride : playbackType);
     }
 
-    // used for logging; defined in XRSoundEngine.cpp because XRSound.lib never formats log text
+    // Used for engine log messages; defined in the DLL so XRSound.lib does not include the dynamic formatter.
     std::string ToStr(const bool bShowLoopAndVolume = true) const;
 
     // Used for logging
@@ -100,6 +100,7 @@ struct WavContext
                                     // NOT adjusted for the item level, the category level, the engine's main volume, or distance.  It survives StopWav; see XRSoundEngine::ComputeMixVolume.
     bool bPaused = false;
     bool bEnabled = true;           // NOTE this is *only* used to enable or disable default sounds, NEVER for other sounds
+    bool bHasEnabledOverride = false; // true after SetDefaultSoundEnabled explicitly sets this slot's flag
     ISound *pISound = nullptr;      // used to control and retrieve the state of the sound effect
 
     // Slot-level values (itemLevel, category, the playback type override, and bEnabled) survive LoadWav replacing the file in this slot; all the
@@ -114,6 +115,7 @@ struct WavContext
     // duration cache for XRSound::GetDuration; computed only when called
     bool bDurationCached = false;
     unsigned int cachedDurationMillis = 0;
+    ULONGLONG durationRetryAfterTick = 0;
 
     // One-shot values from SetPan / SetPlaybackSpeed / SetPlayPosition on a sound that is not playing; PlayWav applies them (and clears them) when it creates the ISound.
     bool bHasPendingPan = false;
@@ -301,7 +303,7 @@ public:
     // Returns the effective type, using this engine's override for the shared music slot.
     XRSound::PlaybackType EffectivePlaybackTypeFor(const WavContext &context) const;
 
-    // Applies the final level and logs starts plus explicit runtime changes when verbose logging is enabled. Per-frame fades are not logged.
+    // Applies the final level, tracks shared music ownership, and logs starts plus explicit runtime changes when verbose logging is enabled. Per-frame fades are not logged.
     void ApplyFinalVolume(const WavContext &context, ISound *pISound, const bool bLogChange);
 
     // Reapplies the final level to an active sound without changing its other playback state.
@@ -309,7 +311,7 @@ public:
 
     void ReapplyAllVolumes();
 
-    // Applies the current focus vessel's levels to the shared music slot; logs a handoff when focus changes.
+    // Reapplies the current focus vessel's levels to the shared music slot.
     void ReapplyMusicVolume(const bool bLogChange);
 
     // Returns true if this engine is the one that plays the shared (global) music slot right now: a vessel engine whose vessel has focus.  Module engines never play music.
@@ -390,7 +392,7 @@ protected:
 
 private:
     static WavContext *s_pMusicFolderWavContext;  // our special, global MusicFolder sound
-    static const XRSoundEngine *s_pMusicVolumeEngine;   // the engine that applied the music slot's volume last (see ReapplyMusicVolume); only compared, never dereferenced
+    static const XRSoundEngine *s_pMusicVolumeEngine;   // the engine that applied the music slot's volume last (see ApplyFinalVolume); only compared, never dereferenced
     static std::string s_csVersion;
     std::string m_lastLogLine;  // last log message written to XRSound.log
     double m_nextDuplicateLogLineSimt;
@@ -403,7 +405,7 @@ private:
     if (pEngine->VerboseLogging())  /* this engine's active EnableVerboseLogging value */ \
     {                                               \
         /* FormatString sizes the result to fit, so long file paths / sound descriptions are never truncated */ \
-        const std::string verboseLogMsg = FormatString(__VA_ARGS__); \
+        const std::string verboseLogMsg = XRSOUND_FORMAT(__VA_ARGS__); \
         pEngine->WriteLog(verboseLogMsg.c_str());   \
     }                                               \
 }

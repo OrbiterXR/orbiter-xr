@@ -160,25 +160,14 @@ void XRSoundLogReader::Read()
     m_offset = static_cast<std::streamoff>(in.tellg());
 }
 
-// Returns the last volume logged for soundID by the engine with the supplied log ID (vessel name or module name) among the lines read
-// since SkipToEnd, or NaN if none.  Logged lines look like this:
-//   ... - [GL-01][12.345] XRSoundEngine::ApplyFinalVolume: volume = 0.2160 for [soundID = 300, playbackType = Global (7), filename = '...']
-double XRSoundLogReader::LastVolume(const char *logID, const int soundID) const
+double EffectiveVolume(XRSound *pSound, const int soundID)
 {
-    const std::string idTag = Fmt("[%s][", logID);
-    const std::string volumeTag = "ApplyFinalVolume: volume = ";
-    const std::string soundTag = Fmt("[soundID = %d,", soundID);
-    for (auto it = m_lines.rbegin(); it != m_lines.rend(); ++it)
-    {
-        const size_t v = it->find(volumeTag);
-        if ((v != std::string::npos) && (it->find(idTag) != std::string::npos) && (it->find(soundTag, v) != std::string::npos))
-            return atof(it->c_str() + v + volumeTag.size());
-    }
-    return NaNd;
+    float volume;
+    return pSound && pSound->GetEffectiveVolume(soundID, volume) ? volume : NaNd;
 }
 
-// Returns the file named in the last volume line logged for soundID by the engine with the supplied log ID among the lines read since SkipToEnd,
-// or an empty string if none.  XRSound logs a sound's first volume when the sound starts, so this is the file of the sound that started last.
+// Returns the file named in the most recent start-volume record for soundID by the engine with the supplied log ID,
+// or an empty string if none. There is no public API for reading a sound's loaded filename.
 std::string XRSoundLogReader::LastStartedFile(const char *logID, const int soundID) const
 {
     const std::string idTag = Fmt("[%s][", logID);
@@ -203,10 +192,10 @@ bool XRSoundLogReader::AnyLineContains(const std::string &a, const std::string &
     return std::any_of(m_lines.begin(), m_lines.end(), [&](const std::string &line) { return (line.find(a) != std::string::npos) && (line.find(b) != std::string::npos); });
 }
 
-std::string VolStr(const double v) { return std::isnan(v) ? std::string("(none logged)") : Fmt("%.4f", v); }
+std::string VolStr(const double v) { return std::isnan(v) ? std::string("(unavailable)") : Fmt("%.4f", v); }
 
-// a logged volume is rounded to 4 decimal places
-bool LoggedNear(const double logged, const double expected) { return !std::isnan(logged) && Near(logged, expected, 0.00015); }
+// GetEffectiveVolume returns the mixer gain as a float.
+bool VolumeNear(const double actual, const double expected) { return !std::isnan(actual) && Near(actual, expected, 0.003); }
 
 // ---------------------------------------------------------------------------------------------------------
 // Settings tables

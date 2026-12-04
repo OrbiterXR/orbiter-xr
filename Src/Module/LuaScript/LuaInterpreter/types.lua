@@ -331,7 +331,8 @@
 -- @table PlaybackType
 
 --- VolumeType.
--- The active volume categories on one vessel or module proxy. Each proxy keeps its own levels; Main scales all its output.
+-- The active volume categories on a vessel or module's sound engine. Proxies for the same vessel or module share these levels; Main scales all its output.
+-- Volume levels are C++ float values; allow normal float rounding when comparing values returned to Lua.
 -- @field Main Overall level, initially the configured MasterVolume.
 -- @field Engines Engine sounds.
 -- @field RCS RCS sounds.
@@ -344,7 +345,8 @@
 -- @table VolumeType
 
 --- Setting.
--- XRSound configuration settings read or changed for one proxy. Booleans accept true/false or 1/0; other numeric settings use numbers, and string settings use strings.
+-- XRSound configuration settings read or changed for one vessel or module's sound engine. Proxies for the same vessel or module share the active values. Boolean settings accept true/false or 1/0; other numeric settings use numbers, and string settings use strings.
+-- Boolean setting getters return 0 or 1 as a Lua number. Since Lua treats 0 as true, use `value == 1` to test whether a setting is enabled; check for nil first when distinguishing an unavailable value.
 -- @field SilenceOfSpace Boolean; applies at the next vessel sound update.
 -- @field MusicOrder MusicOrder value; applies on the next track selection.
 -- @field UpdateInterval Seconds, 0.02 to 1.0; controls vessel update frequency.

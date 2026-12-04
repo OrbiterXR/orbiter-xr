@@ -174,28 +174,25 @@ bool TestModule::RoutingTargetDone(const int soundID) const
 // Sets each volume type to 0.5 in turn (and back to 1.0), then the sound's item level: only its own type and its item level may halve its volume
 void TestModule::CheckRouting(const RoutingTarget &r)
 {
-    const char *ves1Name = m_vessel->GetName();
-    auto loggedAfter = [&](const auto &change)
+    auto effectiveAfter = [&](const auto &change)
     {
-        m_log.SkipToEnd();
         change();
-        m_log.Read();
-        return m_log.LastVolume(ves1Name, r.id);
+        return EffectiveVolume(m_ves, r.id);
     };
-    const double half = loggedAfter([&] { m_ves->SetVolume(r.type, 0.5f); });
-    const double full = loggedAfter([&] { m_ves->SetVolume(r.type, 1.0f); });
-    bool ok = (full > 0.001) && LoggedNear(half, full * 0.5);
+    const double half = effectiveAfter([&] { m_ves->SetVolume(r.type, 0.5f); });
+    const double full = effectiveAfter([&] { m_ves->SetVolume(r.type, 1.0f); });
+    bool ok = (full > 0.001) && VolumeNear(half, full * 0.5);
     std::string detail = Fmt("%s 0.5 -> %s, 1.0 -> %s;", VolName(r.type), VolStr(half).c_str(), VolStr(full).c_str());
     for (const VT t : ALL_VOLUME_TYPES)
     {
         if ((t == r.type) || (t == VT::Main) || (t == VT::Music)) continue;     // Main applies to every sound, and Music only to the music
-        const double v = loggedAfter([&] { m_ves->SetVolume(t, 0.5f); });
+        const double v = effectiveAfter([&] { m_ves->SetVolume(t, 0.5f); });
         m_ves->SetVolume(t, 1.0f);
-        if (!std::isnan(v)) { ok = false; detail += Fmt(" WRONG: %s 0.5 -> %s;", VolName(t), VolStr(v).c_str()); }
+        if (!VolumeNear(v, full)) { ok = false; detail += Fmt(" WRONG: %s 0.5 -> %s;", VolName(t), VolStr(v).c_str()); }
     }
-    const double item = loggedAfter([&] { m_ves->SetVolume(r.id, 0.5f); });
+    const double item = effectiveAfter([&] { m_ves->SetVolume(r.id, 0.5f); });
     m_ves->SetVolume(r.id, 1.0f);
-    if (!LoggedNear(item, full * 0.5)) ok = false;
+    if (!VolumeNear(item, full * 0.5)) ok = false;
     detail += Fmt(" item level 0.5 -> %s", VolStr(item).c_str());
     Report(ok, Fmt("routing.%s_is_%s", r.name, VolName(r.type)), detail);
 }
@@ -296,16 +293,22 @@ void TestModule::StartUpdateIntervalStep()
     m_vessel->SetThrusterGroupLevel(THGROUP_MAIN, 0.3);
     m_updatePhase = 0;
     m_updateTimes.clear();
+    m_updatePreviousSimt = oapiGetSimTime();
+    m_updateMaxSimStep = 0.0;
 }
 
 bool TestModule::UpdateIntervalTick(const ULONGLONG now)
 {
+    const double simt = oapiGetSimTime();
+    if (m_updatePreviousSimt >= 0.0 && simt >= m_updatePreviousSimt)
+        m_updateMaxSimStep = std::max(m_updateMaxSimStep, simt - m_updatePreviousSimt);
+    m_updatePreviousSimt = simt;
     m_customPlayed |= m_ves->IsWavPlaying(XRSound::CustomEngines);
     // phases 0-2 at 1.0 s: wait for the sound to start, then stop, then start; phases 3-4 at the configured interval: stop, then start
     const bool wantPlaying = ((m_updatePhase % 2) == 0);
     if ((m_updatePhase < 5) && (m_ves->IsWavPlaying(XRSound::MainEngines) == wantPlaying))
     {
-        m_updateTimes.push_back(now);
+        m_updateTimes.push_back(simt);
         ++m_updatePhase;
         if (m_updatePhase == 3)
             RestoreSetting(m_ves, SS::UpdateInterval);
@@ -330,11 +333,16 @@ bool TestModule::UpdateIntervalTick(const ULONGLONG now)
     }
     // m_updateTimes: [0] first start (any delay), [1] stop and [2] start at 1.0 s, [3] stop (at the update already scheduled 1.0 s ahead),
     // and [4] start at the configured interval
-    const long long slow1 = static_cast<long long>(m_updateTimes[1] - m_updateTimes[0]), slow2 = static_cast<long long>(m_updateTimes[2] - m_updateTimes[1]);
-    const long long fast = static_cast<long long>(m_updateTimes[4] - m_updateTimes[3]);
-    const long long fastLimit = static_cast<long long>(configured * 1000) + 250;
-    Report((slow1 >= 700) && (slow1 <= 1400) && (slow2 >= 700) && (slow2 <= 1400) && (fast <= fastLimit), "setting.effect.UpdateInterval",
-           Fmt("at 1.0 s the sound followed the thrust after %lld and %lld ms (expected about 1000); at the configured %.3f s, after %lld ms (expected at most %lld)", slow1, slow2, configured, fast, fastLimit));
+    const double slow1 = m_updateTimes[1] - m_updateTimes[0], slow2 = m_updateTimes[2] - m_updateTimes[1];
+    const double fast = m_updateTimes[4] - m_updateTimes[3];
+    // The sampled simulation-time step bounds how far each observed transition can land past its scheduled refresh.
+    const double slowTolerance = 2.0 * m_updateMaxSimStep;
+    const double fastTolerance = m_updateMaxSimStep;
+    const bool slowIntervalsMatch = (std::abs(slow1 - 1.0) <= slowTolerance) && (std::abs(slow2 - 1.0) <= slowTolerance);
+    const bool fastIntervalMatches = (fast > 0.0) && (fast <= configured + fastTolerance);
+    Report(slowIntervalsMatch && fastIntervalMatches, "setting.effect.UpdateInterval",
+           Fmt("simulation-time intervals at 1.0 s were %.3f and %.3f s (max frame step %.3f s); at configured %.3f s, %.3f s",
+               slow1, slow2, m_updateMaxSimStep, configured, fast));
     return true;
 }
 

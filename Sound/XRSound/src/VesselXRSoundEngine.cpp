@@ -20,7 +20,7 @@
 // Only invoked by our base class's static DestroyInstance method
 void VesselXRSoundEngine::FreeResources()
 {
-    s_globalConfig.WriteLog(FormatString("XRSoundEngine::FreeResources: freeing XRSound engine resources for vessel '%s'",
+    s_globalConfig.WriteLog(XRSOUND_FORMAT("XRSoundEngine::FreeResources: freeing XRSound engine resources for vessel '%s'",
         GetVesselName().c_str()).c_str());
 
     // stop all of this vessel's sounds and free all resources for them
@@ -65,7 +65,7 @@ VesselXRSoundEngine::VesselXRSoundEngine(const OBJHANDLE hVessel) :
     m_pConfig->ParseVesselSoundConfig(pVessel);
     if (m_pConfig->ParseFailed())
     {
-        m_pConfig->WriteLog(FormatString("Error parsing configuration file(s) '%s' -- see above error messages for details.", m_pConfig->GetConfigFilenames()).c_str());
+        m_pConfig->WriteLog(XRSOUND_FORMAT("Error parsing configuration file(s) '%s' -- see above error messages for details.", m_pConfig->GetConfigFilenames()).c_str());
     }
 
     InitializeActiveValues();
@@ -130,6 +130,7 @@ bool VesselXRSoundEngine::SetDefaultSoundEnabled(const XRSound::DefaultSoundID s
             // TOO VERBOSE -- keeps alternating when two or more XR1s are in the scenario: VERBOSE_LOG(this, "XRSoundEngine::SetDefaultSoundEnabled: setting default sound %s bEnabled = %d", pContext->ToStr(), bEnabled);
 
             pContext->bEnabled = bEnabled;
+            pContext->bHasEnabledOverride = true;
             UpdateSoundState(*pContext);    // disable or enable it immediately instead of waiting for the next timestep
             bSuccess = true;
         }
@@ -158,7 +159,7 @@ bool VesselXRSoundEngine::GetDefaultSoundEnabled(const XRSound::DefaultSoundID s
     {
         const WavContext *pContext = FindWavContext(soundID);
         if (pContext)
-            bEnabled = pContext->bEnabled;
+            bEnabled = pContext->bEnabled && (!pContext->csSoundFilename.empty() || pContext->bHasEnabledOverride);
     }
 
     return bEnabled;
@@ -463,7 +464,7 @@ void VesselXRSoundEngine::PollAllAnimationStates()
 
         if (bStateTransitioned && m_active.LogVesselAnimations)    // this vessel's own active value
         {
-            WriteLog(FormatString("  >> LogVesselAnimations: [%s][animation ID = %d, state = %s]", GetVesselClassName().c_str(), animID, animationState.ToStr()).c_str());
+            WriteLog(XRSOUND_FORMAT("  >> LogVesselAnimations: [%s][animation ID = %d, state = %s]", GetVesselClassName().c_str(), animID, animationState.ToStr()).c_str());
         }
     }
 }

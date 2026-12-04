@@ -410,33 +410,27 @@ void TestModule::FinishMusicStage()
 void TestModule::StartMusicLevelChecks()
 {
     const int MUSIC = XRSound::MusicFolder;
-    const char *ves1Name = m_vessel->GetName();
     m_ves->SetSetting(SS::EnableVerboseLogging, 1);
     g_proxies[2]->SetSetting(SS::EnableVerboseLogging, 1);
-    m_log.SkipToEnd();
     m_ves->SetVolume(VT::Music, 0.5f);      // so that setting it to 1.0 below always changes the volume, and logs it
     m_ves->SetVolume(MUSIC, 1.0f);
     m_ves->SetVolume(VT::Music, 1.0f);
     m_ves->SetVolume(VT::Main, 1.0f);
-    m_log.Read();
-    m_musicRequested = m_log.LastVolume(ves1Name, MUSIC);
-    Log(Fmt("XRSOUNDTEST INFO music volume with every level at 1.0 (its requested volume): %s", VolStr(m_musicRequested).c_str()));
+    m_musicRequested = EffectiveVolume(m_ves, MUSIC);
+    Log(Fmt("XRSOUNDTEST INFO music volume with every level at 1.0 (its effective volume): %s", VolStr(m_musicRequested).c_str()));
     // different levels on each vessel; only the focus vessel's levels may change the music
-    m_log.SkipToEnd();
     m_ves->SetVolume(MUSIC, 0.8f);
     m_ves->SetVolume(VT::Music, 0.6f);
     m_ves->SetVolume(VT::Main, 0.9f);
     g_proxies[2]->SetVolume(MUSIC, 0.7f);
     g_proxies[2]->SetVolume(VT::Music, 0.5f);
     g_proxies[2]->SetVolume(VT::Main, 0.4f);
-    m_log.Read();
-    const double v1 = m_log.LastVolume(ves1Name, MUSIC);
-    const double v2 = m_log.LastVolume(m_vessel2->GetName(), MUSIC);
+    const double v1 = EffectiveVolume(m_ves, MUSIC);
+    const double v2 = EffectiveVolume(m_ves2, MUSIC);
     const bool requestedOk = !std::isnan(m_musicRequested) && (m_musicRequested > 0.05);
-    Report(requestedOk && LoggedNear(v1, m_musicRequested * 0.8 * 0.6 * 0.9) && std::isnan(v2), "music.levels_are_focus_vessels",
-           Fmt("requested %s; logged %s (expected requested x item 0.8 x Music 0.6 x Main 0.9); second vessel logged %s (expected nothing: it does not have focus)",
+    Report(requestedOk && VolumeNear(v1, m_musicRequested * 0.8 * 0.6 * 0.9) && std::isnan(v2), "music.levels_are_focus_vessels",
+           Fmt("requested %s; focused effective %s (expected requested x item 0.8 x Music 0.6 x Main 0.9); second vessel effective %s (expected unavailable: it does not have focus)",
                VolStr(m_musicRequested).c_str(), VolStr(v1).c_str(), VolStr(v2).c_str()));
-    m_log.SkipToEnd();
     oapiSetFocusObject(m_vessel2->GetHandle());
 }
 
@@ -444,20 +438,18 @@ void TestModule::StartMusicLevelChecks()
 // and goes to nextState.
 void TestModule::CheckMusicLevelsAfterFocusChange(const ULONGLONG now, VESSEL *pFocus, const double levelProduct, const char *checkName, const int nextState)
 {
-    m_log.Read();
-    const double v = m_log.LastVolume(pFocus->GetName(), XRSound::MusicFolder);
-    const double expected = m_musicRequested * levelProduct;
-    if (!LoggedNear(v, expected) && (now - m_tMusic < 5000))
-        return;     // not applied yet
     XRSound *focusedSound = (pFocus == m_vessel) ? m_ves : m_ves2;
     XRSound *otherSound = (pFocus == m_vessel) ? m_ves2 : m_ves;
-    float effective = -1.0f, otherEffective = -1.0f;
-    const bool focusedAvailable = focusedSound && focusedSound->GetEffectiveVolume(XRSound::MusicFolder, effective);
-    const bool otherAvailable = otherSound && otherSound->GetEffectiveVolume(XRSound::MusicFolder, otherEffective);
-    Report(focusedAvailable && !otherAvailable, std::string(checkName) + ".effective_owner", Fmt("focused getter=%d volume=%g other getter=%d", focusedAvailable, effective, otherAvailable));
-    Report(LoggedNear(v, expected), checkName, Fmt("'%s' has focus: logged %s, expected requested %.4f x %.3f = %.4f, %llu ms after the focus change",
-                                                   pFocus->GetName(), VolStr(v).c_str(), m_musicRequested, levelProduct, expected, static_cast<unsigned long long>(now - m_tMusic)));
-    m_log.SkipToEnd();
+    const double effective = EffectiveVolume(focusedSound, XRSound::MusicFolder);
+    const double otherEffective = EffectiveVolume(otherSound, XRSound::MusicFolder);
+    const double expected = m_musicRequested * levelProduct;
+    if (!VolumeNear(effective, expected) && (now - m_tMusic < 5000))
+        return;     // wait for the focus vessel's applied gain to update
+    const bool focusedAvailable = !std::isnan(effective);
+    const bool otherAvailable = !std::isnan(otherEffective);
+    Report(focusedAvailable && !otherAvailable && VolumeNear(effective, expected), std::string(checkName) + ".effective_owner_and_gain",
+           Fmt("'%s' has focus: getter=%s, expected requested %.4f x %.3f = %.4f; other getter=%s; %llu ms after focus change",
+               pFocus->GetName(), VolStr(effective).c_str(), m_musicRequested, levelProduct, expected, VolStr(otherEffective).c_str(), static_cast<unsigned long long>(now - m_tMusic)));
     if (nextState == 6) oapiSetFocusObject(m_vessel->GetHandle());
     m_musicState = nextState;
     m_tMusic = now;
