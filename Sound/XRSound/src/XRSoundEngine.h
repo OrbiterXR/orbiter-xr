@@ -27,6 +27,7 @@ class ISound;
 class ISoundEngine;
 #ifdef XRSOUND_DLL_BUILD
 #include "XRSoundConfigFileParser.h"
+// XRSound.lib avoids the dynamic formatting code and its C runtime dependency.
 #else
 // we're compiling XRSoundLib, so all we need is a forward reference (and we don't want to include the full class definition on the .lib side!)
 class XRSoundConfigFileParser;
@@ -66,23 +67,7 @@ struct WavContext
         pISound = nullptr;  // we will allocate a new ISound interface when (and if) the sound is played again
     }
 
-    // used for logging
-    std::string ToStr(const bool bShowLoopAndVolume = true) const
-    { 
-		char cbuf[256];
-        if (bShowLoopAndVolume)
-        {
-            snprintf(cbuf, 256, "[soundID = %d, playbackType = %s (%d), bLoop = %d, volume = %.2lf, bPaused = %d, bEnabled = %d, filename = '%s']",
-                soundID, PlaybackTypeToStr(playbackType), playbackType, bLoop, volume, bPaused, bEnabled, static_cast<const char *>(csSoundFilename.c_str()));
-        }
-        else
-        {
-            snprintf(cbuf, 256, "[soundID = %d, playbackType = %s (%d), filename = '%s']",
-                soundID, PlaybackTypeToStr(playbackType), playbackType, static_cast<const char *>(csSoundFilename.c_str()));
-        }
-        
-        return cbuf;
-    }
+    std::string ToStr(const bool bShowLoopAndVolume = true) const;
 
     // Used for logging
     static const char* PlaybackTypeToStr(const XRSound::PlaybackType state)
@@ -252,13 +237,12 @@ private:
 };
 
 // this macro is designed to be use with an XRSoundEngine instance (reference)
-#define VERBOSE_LOG(pEngine, str, ...)              \
+#define VERBOSE_LOG(pEngine, ...)                   \
 {                                                   \
     if (pEngine->GetConfig().EnableVerboseLogging)  \
     {                                               \
-        char msg[256];                              \
-		snprintf(msg, 256, str, __VA_ARGS__);       \
-        pEngine->WriteLog(msg);                     \
+        const std::string verboseLogMsg = FormatString(__VA_ARGS__); \
+        pEngine->WriteLog(verboseLogMsg.c_str());   \
     }                                               \
 }
 

@@ -13,6 +13,18 @@
 #include "XRSoundDLL.h"   // for XRSoundDLL::GetAbsoluteSimTime()
 #include "ISound.h"
 
+std::string WavContext::ToStr(const bool bShowLoopAndVolume) const
+{
+    if (bShowLoopAndVolume)
+    {
+        return FormatString("[soundID = %d, playbackType = %s (%d), bLoop = %d, volume = %.2lf, bPaused = %d, bEnabled = %d, filename = '%s']",
+            soundID, PlaybackTypeToStr(playbackType), static_cast<int>(playbackType), bLoop, volume, bPaused, bEnabled, csSoundFilename.c_str());
+    }
+
+    return FormatString("[soundID = %d, playbackType = %s (%d), filename = '%s']",
+        soundID, PlaybackTypeToStr(playbackType), static_cast<int>(playbackType), csSoundFilename.c_str());
+}
+
 // static data and methods
 
 ISoundEngine *XRSoundEngine::s_SoundEngine = nullptr;
@@ -43,17 +55,17 @@ bool XRSoundEngine::InitializeSoundEngine()
     {
         s_SoundEngine = new ISoundEngine();
 
-        char logMsg[256];
+        std::string logMsg;
         if (s_SoundEngine)
-            sprintf_s(logMsg, "%s initialized using sound driver %s. XRSound UpdateInterval = %.03lf (%.1lf updates per second)", 
+            logMsg = FormatString("%s initialized using sound driver %s. XRSound UpdateInterval = %.03lf (%.1lf updates per second)",
                 GetVersionStr(), XRSoundEngine::GetSoundDriverName(),  
                 s_globalConfig.UpdateInterval, (1.0 / s_globalConfig.UpdateInterval));
         else
-            sprintf_s(logMsg, "%s ERROR: could not initialize default sound device.", GetVersionStr());
+            logMsg = FormatString("%s ERROR: could not initialize default sound device.", GetVersionStr());
 
-        oapiWriteLogV("%s", logMsg);
+        oapiWriteLogV("%s", logMsg.c_str());
         s_globalConfig.WriteLog("----------------------------------------------------------------------------");
-        s_globalConfig.WriteLog(logMsg);
+        s_globalConfig.WriteLog(logMsg.c_str());
 
         if (!XRSoundEngine::IsSoundEngineInitialized())
             return false;
@@ -70,11 +82,10 @@ bool XRSoundEngine::InitializeSoundEngine()
 // Perform one-time static cleanup of our ISoundEngine singleton.
 void XRSoundEngine::DestroySoundEngine()
 {
-    char logMsg[256];
-    sprintf_s(logMsg, "%s terminating.", GetVersionStr());
+    const std::string logMsg = FormatString("%s terminating.", GetVersionStr());
 
-    oapiWriteLogV("%s", logMsg);
-    s_globalConfig.WriteLog(logMsg);
+    oapiWriteLogV("%s", logMsg.c_str());
+    s_globalConfig.WriteLog(logMsg.c_str());
 
     // It is not an error to call this if the engine was never initialized, so we don't check for that here.
     if (XRSoundEngine::IsSoundEngineInitialized())
@@ -459,8 +470,7 @@ void XRSoundEngine::WriteLog(const char *pMsg)
     _ASSERTE(m_pConfig);
 
     // prefix the vessel ID to the log message if we can get it
-    char msg[256];
-    snprintf(msg, 256, "[%s][%.03lf] %s", GetLogID(), XRSoundDLL::GetAbsoluteSimTime(), pMsg);
+    const std::string msg = FormatString("[%s][%.03lf] %s", GetLogID(), XRSoundDLL::GetAbsoluteSimTime(), pMsg);
 
     // Hopefully we won't need this check, but it's here as a sanity check in case something unexpected happens in the field.
     // reduce log verbosity by not re-logging the exact same message (ever) 
@@ -469,7 +479,7 @@ void XRSoundEngine::WriteLog(const char *pMsg)
     {
         m_lastLogLine = msg;
         // m_nextDuplicateLogLineSimt = simt + 1.0;
-        m_pConfig->WriteLog(msg);
+        m_pConfig->WriteLog(msg.c_str());
     }
 }
 
@@ -536,9 +546,7 @@ double XRSoundEngine::ComputeVariableLevel(const double min, const double max, d
 const char *XRSoundEngine::GetVersionStr()
 {
     if (s_csVersion.empty()) {
-		char cbuf[256];
-		snprintf(cbuf, 256, "XRSound %.2f %s[%s %s], Build Date : %s", XRSOUND_ENGINE_VERSION, XRSOUND_BETA_STR, ARCH_TYPE, BUILD_TYPE, __DATE__);
-        s_csVersion = cbuf;
+        s_csVersion = FormatString("XRSound %.2f %s[%s %s], Build Date : %s", XRSOUND_ENGINE_VERSION, XRSOUND_BETA_STR, ARCH_TYPE, BUILD_TYPE, __DATE__);
 	}
     return s_csVersion.c_str();
 }
@@ -574,18 +582,18 @@ bool XRSoundEngine::PauseOrReumseMusic(const bool bPause)
             // If *pausing*, don't change the state in the WavContext of the sound here: 1) we don't need to because Orbiter will no longer call our PreStep while it
             // is paused, and 2) We want to preserve the current state of each sounds's bPaused flag anyway so that each will be unpaused or remain paused 
             // as desired when Orbiter unpauses and this method is called again.
-            char msg[256];
+            std::string msg;
             if (bPause)
             {
-                snprintf(msg, 256, "Pausing global music slot %s", static_cast<const char *>(s_pMusicFolderWavContext->ToStr().c_str()));
+                msg = FormatString("Pausing global music slot %s", s_pMusicFolderWavContext->ToStr().c_str());
                 pISound->setIsPaused(true);
             }
             else
             {
-                snprintf(msg, 256, "Unpausing global music slot %s", static_cast<const char*>(s_pMusicFolderWavContext->ToStr().c_str()));
+                msg = FormatString("Unpausing global music slot %s", s_pMusicFolderWavContext->ToStr().c_str());
                 pISound->setIsPaused(false);
             }
-            XRSoundDLL::WriteLog(msg);
+            XRSoundDLL::WriteLog(msg.c_str());
         }
     }
 
