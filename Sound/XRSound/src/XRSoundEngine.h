@@ -241,7 +241,7 @@ private:
 {                                                   \
     if (pEngine->GetConfig().EnableVerboseLogging)  \
     {                                               \
-        const std::string verboseLogMsg = FormatString(__VA_ARGS__); \
+        const std::string verboseLogMsg = XRSOUND_FORMAT(__VA_ARGS__); \
         pEngine->WriteLog(verboseLogMsg.c_str());   \
     }                                               \
 }

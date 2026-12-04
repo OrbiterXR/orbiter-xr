@@ -108,6 +108,7 @@ ISound *ISoundEngine::play2D(const char *soundFileName, const bool playLooped, c
         snd = new ISound(&m_engine, soundFileName, playLooped, startPaused);
     }
     catch (...) {
+        // Keep the filename as data; passing it as a format string can crash Orbiter 2024.
         LogFileErrorOnce("XRSound: Error loading sound file: ", soundFileName);
         return nullptr;
     }

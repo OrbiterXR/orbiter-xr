@@ -55,7 +55,7 @@ ModuleXRSoundEngine::~ModuleXRSoundEngine()
 // Only invoked by our base class's static DestroyInstance method
 void ModuleXRSoundEngine::FreeResources()
 {
-    s_globalConfig.WriteLog(FormatString("ModuleXRSoundEngine::FreeResources: freeing XRSound engine resources for module '%s'",
+    s_globalConfig.WriteLog(XRSOUND_FORMAT("ModuleXRSoundEngine::FreeResources: freeing XRSound engine resources for module '%s'",
         m_csModuleName.c_str()).c_str());
 
     // stop all of this module's sounds and free all sound resources for them

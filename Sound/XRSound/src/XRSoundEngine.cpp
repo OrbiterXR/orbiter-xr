@@ -17,11 +17,11 @@ std::string WavContext::ToStr(const bool bShowLoopAndVolume) const
 {
     if (bShowLoopAndVolume)
     {
-        return FormatString("[soundID = %d, playbackType = %s (%d), bLoop = %d, volume = %.2lf, bPaused = %d, bEnabled = %d, filename = '%s']",
+        return XRSOUND_FORMAT("[soundID = %d, playbackType = %s (%d), bLoop = %d, volume = %.2lf, bPaused = %d, bEnabled = %d, filename = '%s']",
             soundID, PlaybackTypeToStr(playbackType), static_cast<int>(playbackType), bLoop, volume, bPaused, bEnabled, csSoundFilename.c_str());
     }
 
-    return FormatString("[soundID = %d, playbackType = %s (%d), filename = '%s']",
+    return XRSOUND_FORMAT("[soundID = %d, playbackType = %s (%d), filename = '%s']",
         soundID, PlaybackTypeToStr(playbackType), static_cast<int>(playbackType), csSoundFilename.c_str());
 }
 
@@ -57,11 +57,11 @@ bool XRSoundEngine::InitializeSoundEngine()
 
         std::string logMsg;
         if (s_SoundEngine)
-            logMsg = FormatString("%s initialized using sound driver %s. XRSound UpdateInterval = %.03lf (%.1lf updates per second)",
+            logMsg = XRSOUND_FORMAT("%s initialized using sound driver %s. XRSound UpdateInterval = %.03lf (%.1lf updates per second)",
                 GetVersionStr(), XRSoundEngine::GetSoundDriverName(),  
                 s_globalConfig.UpdateInterval, (1.0 / s_globalConfig.UpdateInterval));
         else
-            logMsg = FormatString("%s ERROR: could not initialize default sound device.", GetVersionStr());
+            logMsg = XRSOUND_FORMAT("%s ERROR: could not initialize default sound device.", GetVersionStr());
 
         oapiWriteLogV("%s", logMsg.c_str());
         s_globalConfig.WriteLog("----------------------------------------------------------------------------");
@@ -82,7 +82,7 @@ bool XRSoundEngine::InitializeSoundEngine()
 // Perform one-time static cleanup of our ISoundEngine singleton.
 void XRSoundEngine::DestroySoundEngine()
 {
-    const std::string logMsg = FormatString("%s terminating.", GetVersionStr());
+    const std::string logMsg = XRSOUND_FORMAT("%s terminating.", GetVersionStr());
 
     oapiWriteLogV("%s", logMsg.c_str());
     s_globalConfig.WriteLog(logMsg.c_str());
@@ -470,7 +470,7 @@ void XRSoundEngine::WriteLog(const char *pMsg)
     _ASSERTE(m_pConfig);
 
     // prefix the vessel ID to the log message if we can get it
-    const std::string msg = FormatString("[%s][%.03lf] %s", GetLogID(), XRSoundDLL::GetAbsoluteSimTime(), pMsg);
+    const std::string msg = XRSOUND_FORMAT("[%s][%.03lf] %s", GetLogID(), XRSoundDLL::GetAbsoluteSimTime(), pMsg);
 
     // Hopefully we won't need this check, but it's here as a sanity check in case something unexpected happens in the field.
     // reduce log verbosity by not re-logging the exact same message (ever) 
@@ -546,7 +546,7 @@ double XRSoundEngine::ComputeVariableLevel(const double min, const double max, d
 const char *XRSoundEngine::GetVersionStr()
 {
     if (s_csVersion.empty()) {
-        s_csVersion = FormatString("XRSound %.2f %s[%s %s], Build Date : %s", XRSOUND_ENGINE_VERSION, XRSOUND_BETA_STR, ARCH_TYPE, BUILD_TYPE, __DATE__);
+        s_csVersion = XRSOUND_FORMAT("XRSound %.2f %s[%s %s], Build Date : %s", XRSOUND_ENGINE_VERSION, XRSOUND_BETA_STR, ARCH_TYPE, BUILD_TYPE, __DATE__);
 	}
     return s_csVersion.c_str();
 }
@@ -585,12 +585,12 @@ bool XRSoundEngine::PauseOrReumseMusic(const bool bPause)
             std::string msg;
             if (bPause)
             {
-                msg = FormatString("Pausing global music slot %s", s_pMusicFolderWavContext->ToStr().c_str());
+                msg = XRSOUND_FORMAT("Pausing global music slot %s", s_pMusicFolderWavContext->ToStr().c_str());
                 pISound->setIsPaused(true);
             }
             else
             {
-                msg = FormatString("Unpausing global music slot %s", s_pMusicFolderWavContext->ToStr().c_str());
+                msg = XRSOUND_FORMAT("Unpausing global music slot %s", s_pMusicFolderWavContext->ToStr().c_str());
                 pISound->setIsPaused(false);
             }
             XRSoundDLL::WriteLog(msg.c_str());

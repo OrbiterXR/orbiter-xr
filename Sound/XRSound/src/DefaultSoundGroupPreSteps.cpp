@@ -52,14 +52,14 @@ bool DefaultSoundGroupPreStep::SetFolder(const char *pFolderSubpath)
     const bool bSuccess = m_pSoundFilesList->Scan();
     if (!bSuccess)
     {
-        WriteLog(FormatString("DefaultSoundGroupPreStep::SetFolder ERROR: folder path '%s' set for soundID %d does not exist.",
+        WriteLog(XRSOUND_FORMAT("DefaultSoundGroupPreStep::SetFolder ERROR: folder path '%s' set for soundID %d does not exist.",
             pFolderSubpath, m_soundID).c_str());
         return false;
     }
 
     if (m_pSoundFilesList->IsEmpty())
     {
-        WriteLog(FormatString("DefaultSoundGroupPreStep::SetFolder ERROR: folder path '%s' set for soundID %d exists, but no supported sound file types found.",
+        WriteLog(XRSOUND_FORMAT("DefaultSoundGroupPreStep::SetFolder ERROR: folder path '%s' set for soundID %d exists, but no supported sound file types found.",
             pFolderSubpath, m_soundID).c_str());
         return false;
     }
@@ -80,7 +80,7 @@ std::string DefaultSoundGroupPreStep::GetRandomSoundFile()
     std::string file = m_pSoundFilesList->GetRandomFile();
     if (file.empty())
     {
-        WriteLog(FormatString("DefaultSoundGroupPreStep::GetRandomSoundFile WARNING: sound files list is empty for soundID %d", m_soundID).c_str());
+        WriteLog(XRSOUND_FORMAT("DefaultSoundGroupPreStep::GetRandomSoundFile WARNING: sound files list is empty for soundID %d", m_soundID).c_str());
     }
     return file;
 }
@@ -96,7 +96,7 @@ std::string DefaultSoundGroupPreStep::GetNextSoundFile()
 
     if (file.empty())
     {
-        WriteLog(FormatString("DefaultSoundGroupPreStep::GetNextSoundFile WARNING: sound files list is empty for soundID %d", m_soundID).c_str());
+        WriteLog(XRSOUND_FORMAT("DefaultSoundGroupPreStep::GetNextSoundFile WARNING: sound files list is empty for soundID %d", m_soundID).c_str());
     }
     return file;
 }

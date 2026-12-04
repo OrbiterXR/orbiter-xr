@@ -20,7 +20,7 @@
 // Only invoked by our base class's static DestroyInstance method
 void VesselXRSoundEngine::FreeResources()
 {
-    s_globalConfig.WriteLog(FormatString("XRSoundEngine::FreeResources: freeing XRSound engine resources for vessel '%s'",
+    s_globalConfig.WriteLog(XRSOUND_FORMAT("XRSoundEngine::FreeResources: freeing XRSound engine resources for vessel '%s'",
         GetVesselName().c_str()).c_str());
 
     // stop all of this vessel's sounds and free all resources for them
@@ -65,7 +65,7 @@ VesselXRSoundEngine::VesselXRSoundEngine(const OBJHANDLE hVessel) :
     m_pConfig->ParseVesselSoundConfig(pVessel);
     if (m_pConfig->ParseFailed())
     {
-        m_pConfig->WriteLog(FormatString("Error parsing configuration file(s) '%s' -- see above error messages for details.", m_pConfig->GetConfigFilenames()).c_str());
+        m_pConfig->WriteLog(XRSOUND_FORMAT("Error parsing configuration file(s) '%s' -- see above error messages for details.", m_pConfig->GetConfigFilenames()).c_str());
     }
 
     InitializeCachedData();
@@ -356,7 +356,7 @@ void VesselXRSoundEngine::PollAllAnimationStates()
 
         if (bStateTransitioned && GetConfig().LogVesselAnimations)
         {
-            WriteLog(FormatString("  >> LogVesselAnimations: [%s][animation ID = %d, state = %s]", GetVesselClassName().c_str(), animID, animationState.ToStr()).c_str());
+            WriteLog(XRSOUND_FORMAT("  >> LogVesselAnimations: [%s][animation ID = %d, state = %s]", GetVesselClassName().c_str(), animID, animationState.ToStr()).c_str());
         }
     }
 }

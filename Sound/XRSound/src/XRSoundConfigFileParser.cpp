@@ -38,7 +38,7 @@ bool XRSoundConfigFileParser::ParseModuleSoundConfig(const char *pUniqueModuleNa
 {
     m_csConfigFilenames = GetDefaultFilename();
 
-    WriteLog(FormatString("[%s] Using configuration file: %s", pUniqueModuleName, GetConfigFilenames()).c_str());
+    WriteLog(XRSOUND_FORMAT("[%s] Using configuration file: %s", pUniqueModuleName, GetConfigFilenames()).c_str());
 
     return ParseFile();  // ignore error here (any errors were already logged)
 }
@@ -80,7 +80,7 @@ bool XRSoundConfigFileParser::ParseVesselSoundConfig(VESSEL *pVessel)
     }
 
     const char *pVesselName = pVessel->GetName();
-    WriteLog(FormatString("[%s][class %s] Using configuration file(s): %s", pVesselName ? pVesselName : "<unknown>", pVesselClassName, GetConfigFilenames()).c_str());
+    WriteLog(XRSOUND_FORMAT("[%s][class %s] Using configuration file(s): %s", pVesselName ? pVesselName : "<unknown>", pVesselClassName, GetConfigFilenames()).c_str());
 
     // parse the default config file first
     bool retVal = ParseFile();  // ignore error here (any errors were already logged)
@@ -128,7 +128,7 @@ bool XRSoundConfigFileParser::ParseLine(const char *pSection, const char *pPrope
         // cannot override [SYSTEM] settings via vessel class override file, so check that here
         if (bParsingOverrideFile)
         {
-            WriteLog(FormatString("WARNING parsing file [%s]: cannot override [SYSTEM] settings via a vessel class override file.", GetCurrentFilename(bParsingOverrideFile)).c_str());
+            WriteLog(XRSOUND_FORMAT("WARNING parsing file [%s]: cannot override [SYSTEM] settings via a vessel class override file.", GetCurrentFilename(bParsingOverrideFile)).c_str());
             return false;
         }
 
@@ -364,7 +364,7 @@ bool XRSoundConfigFileParser::ParseLine(const char *pSection, const char *pPrope
         // cannot override [VESSEL] settings via the global XRSound.cfg; that makes no sense
         if (!bParsingOverrideFile)
         {
-            WriteLog(FormatString("WARNING parsing file [%s]: [VESSEL] properties are inherently vessel class-specific and therefore have no meaning in the global .cfg file.", GetCurrentFilename(bParsingOverrideFile)).c_str());
+            WriteLog(XRSOUND_FORMAT("WARNING parsing file [%s]: [VESSEL] properties are inherently vessel class-specific and therefore have no meaning in the global .cfg file.", GetCurrentFilename(bParsingOverrideFile)).c_str());
             return false;
         }
         
@@ -380,7 +380,7 @@ bool XRSoundConfigFileParser::ParseLine(const char *pSection, const char *pPrope
         // these are only valid for vessel override .cfg files, NOT the master file
         if (!bParsingOverrideFile)
         {
-            WriteLog(FormatString("WARNING parsing file [%s]: [animation_*] properties are inherently vessel class-specific and therefore have no meaning in the global .cfg file.", GetCurrentFilename(bParsingOverrideFile)).c_str());
+            WriteLog(XRSOUND_FORMAT("WARNING parsing file [%s]: [animation_*] properties are inherently vessel class-specific and therefore have no meaning in the global .cfg file.", GetCurrentFilename(bParsingOverrideFile)).c_str());
             return false;
         }
 
@@ -389,7 +389,7 @@ bool XRSoundConfigFileParser::ParseLine(const char *pSection, const char *pPrope
         sscanf(pSection + 10, "%d", &animationID); 
         if (animationID < 0)
         { 
-            WriteLog(FormatString("ERROR: Invalid [animation] section name ('%s'): missing or invalid animation ID.  Format should be [animation_#]; e.g., [animation_7].",
+            WriteLog(XRSOUND_FORMAT("ERROR: Invalid [animation] section name ('%s'): missing or invalid animation ID.  Format should be [animation_#]; e.g., [animation_7].",
                 pSection).c_str());
             return false;
         }
@@ -411,13 +411,13 @@ invalid_section:
     if (*pSection == 0)
         WriteLog("Missing [section] line (e.g., '[GENERAL]')");
     else
-        WriteLog(FormatString("Invalid [section] value: '%s'", pSection).c_str());
+        WriteLog(XRSOUND_FORMAT("Invalid [section] value: '%s'", pSection).c_str());
     return false;
 
     // invalid property name handler
 invalid_property_name:
     // our base class will provide more details in the line following this one
-    WriteLog(FormatString("Invalid property name: '%s' in section [%s]", pPropertyName, pSection).c_str());
+    WriteLog(XRSOUND_FORMAT("Invalid property name: '%s' in section [%s]", pPropertyName, pSection).c_str());
     return false;
 }
 
@@ -483,7 +483,7 @@ bool XRSoundConfigFileParser::AddOrUpdateAnimationState(const int animationID, c
         PARSE_PLAYBACK_TYPE(Wind)
         else
         {
-            WriteLog(FormatString("ERROR: Invalid playback type: '%s'.  Valid playback types are InternalOnly, BothViewFar, BothViewMedium, BothViewClose, Radio, and Wind.", pName).c_str());
+            WriteLog(XRSOUND_FORMAT("ERROR: Invalid playback type: '%s'.  Valid playback types are InternalOnly, BothViewFar, BothViewMedium, BothViewClose, Radio, and Wind.", pName).c_str());
             return false;
         }
 
@@ -497,7 +497,7 @@ bool XRSoundConfigFileParser::AddOrUpdateAnimationState(const int animationID, c
         if (bIsLandingGear)
         {
             LandingGearAnimationID = animationID;
-            WriteLog(FormatString("XRSoundConfigFileParser: using landing gear animation ID %d", animationID).c_str());
+            WriteLog(XRSOUND_FORMAT("XRSoundConfigFileParser: using landing gear animation ID %d", animationID).c_str());
         }
     }
     else   // let's see if it's a door sound + wav file 
@@ -517,7 +517,7 @@ bool XRSoundConfigFileParser::AddOrUpdateAnimationState(const int animationID, c
         PARSE_STATE_TYPE(Closed)
         else
         {
-            WriteLog(FormatString("ERROR: Invalid sound event type: '%s'.  Valid sound event types are Opening, Open, Moving, Closing, and Closed.", pName).c_str());
+            WriteLog(XRSOUND_FORMAT("ERROR: Invalid sound event type: '%s'.  Valid sound event types are Opening, Open, Moving, Closing, and Closed.", pName).c_str());
             return false;
         }
 
@@ -525,7 +525,7 @@ bool XRSoundConfigFileParser::AddOrUpdateAnimationState(const int animationID, c
         // the user knows immediately on simulation start if his vessel override .cfg file is wrong.
         if (!IsFileReadable(pValue))
         {
-            WriteLog(FormatString("ERROR: Sound file does not exist or is not readable: '%s' (remember that sound paths are relative to $ORBITER_ROOT)", pValue).c_str());
+            WriteLog(XRSOUND_FORMAT("ERROR: Sound file does not exist or is not readable: '%s' (remember that sound paths are relative to $ORBITER_ROOT)", pValue).c_str());
             return false;
         }
 
