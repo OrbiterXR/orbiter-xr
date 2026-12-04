@@ -79,7 +79,7 @@ const TCHAR* CurrentScenario = "(Current state)";
 char ScenarioName[256] = "\0";
 // some global string resources
 
-char cwd[512];
+static std::string cwd; // working directory at startup; empty if it could not be read
 
 // =======================================================================
 // Global variables
@@ -207,12 +207,12 @@ INT WINAPI WinMain (HINSTANCE hInstance, HINSTANCE, LPSTR strCmdLine, INT nCmdSh
 #endif
 
 	// Verify working directory
-	char dir[1024];
-	GetCurrentDirectory(1024, dir);
+	char *dir = _getcwd(nullptr, 0);
 	// If the server version was launched from its own subdirectory, step back
 	// up to the Orbiter main directory
-	if (strlen(dir) >= 15 && !stricmp (dir+strlen(dir)-15, "\\Modules\\Server"))
+	if (dir && strlen(dir) >= 15 && !stricmp (dir+strlen(dir)-15, "\\Modules\\Server"))
 		SetCurrentDirectory("..\\..");
+	free(dir);
 
     // If we're not running from actual console, hide the window
     if (ConsoleManager::IsConsoleExclusive())
@@ -228,6 +228,8 @@ INT WINAPI WinMain (HINSTANCE hInstance, HINSTANCE, LPSTR strCmdLine, INT nCmdSh
 	INITLOG("Orbiter.log", g_pOrbiter->Cfg()->CfgCmdlinePrm.bAppendLog); // init log file
 	LOGOUT("%s | %s", orbiter::CoreDisplayName(), orbiter::CoreBuildDescription());
 	LogWindowsVersion();
+	if (cwd.empty())
+		LOGOUT_WARN("Could not read the working directory. Module working-directory checks are disabled.");
 
 	// Initialise random number generator
 	//srand ((unsigned)time (NULL));
@@ -264,7 +266,11 @@ void SetEnvironmentVars ()
 	} else {
 		_putenv ("PATH=Modules");
 	}
-	_getcwd (cwd, 512);
+	char *dir = _getcwd(nullptr, 0);
+	if (dir) {
+		cwd = dir;
+		free(dir);
+	}
 }
 
 // =======================================================================
@@ -556,20 +562,22 @@ int Orbiter::GetVersion () const
 
 //! Finds legacy module consisting of a single DLL
 //! @return true on success
-//! @param cbufOut returns path to the plugin DLL
-static bool FindStandaloneDll(const char *path, const char *name, char* cbufOut)
+//! @param pathOut returns path to the plugin DLL
+static bool FindStandaloneDll(const char *path, const char *name, std::string &pathOut)
 {
-	sprintf (cbufOut, "%s\\%s.dll", path, name);
-	return fs::exists(cbufOut);
+	pathOut = std::string(path) + "\\" + name + ".dll";
+	std::error_code ec;
+	return fs::exists(pathOut, ec);
 }
 
 //! Finds module consisting of a plugin DLL inside a plugin-specific folder
 //! @return true on success
-//! @param cbufOut returns path to the plugin DLL
-static bool FindDllInPluginFolder(const char *path, const char *name, char* cbufOut)
+//! @param pathOut returns path to the plugin DLL
+static bool FindDllInPluginFolder(const char *path, const char *name, std::string &pathOut)
 {
-	sprintf(cbufOut, "%s\\%s\\%s.dll", path, name, name);
-	return fs::exists(cbufOut);
+	pathOut = std::string(path) + "\\" + name + "\\" + name + ".dll";
+	std::error_code ec;
+	return fs::exists(pathOut, ec);
 }
 
 void Orbiter::LoadModules(const std::string& path, const std::list<std::string>& names)
@@ -607,24 +615,35 @@ HINSTANCE Orbiter::LoadModule (const char *path, const char *name)
 
 	// Load the module DLL
 	HINSTANCE hDLL = NULL;
-	char cbuf[256];
-	if (FindStandaloneDll(path, name, cbuf)) // try to find standalone plugin file
+	DWORD loadError = ERROR_SUCCESS;
+	std::string dllPath;
+	std::string loadPath; // the path passed to the loader, for the error log
+	if (FindStandaloneDll(path, name, dllPath)) // try to find standalone plugin file
 	{
-		hDLL = LoadLibrary (cbuf);
+		loadPath = dllPath;
+		hDLL = LoadLibrary (loadPath.c_str());
+		if (!hDLL) loadError = GetLastError();
 	}
 	else // try to find plugin in a plugin folder
 	{
-		char cbuf2[256];
-		if (FindDllInPluginFolder(path, name, cbuf2))
+		std::string pluginPath;
+		if (FindDllInPluginFolder(path, name, pluginPath))
 		{
 			// Convert to absolute path, otherwise LoadLibraryEx fails with error code 87.
 			// See https://stackoverflow.com/questions/36275535/loadlibraryex-error-87-the-parameter-is-incorrect
-			sprintf(cbuf, "%s\\%s", cwd, cbuf2);
-			hDLL = LoadLibraryEx(cbuf, NULL, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
+			if (!cwd.empty()) {
+				loadPath = (fs::path(cwd) / pluginPath).string();
+			} else {
+				std::error_code ec;
+				loadPath = fs::absolute(fs::path(pluginPath), ec).string();
+				if (ec) loadPath = pluginPath;
+			}
+			hDLL = LoadLibraryEx(loadPath.c_str(), NULL, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
+			if (!hDLL) loadError = GetLastError();
 		}
 		else
 		{
-			LOGOUT_ERR("Could not find a module named %s. Tried %s and %s.", name, cbuf, cbuf2);
+			LOGOUT_ERR("Could not find a module named %s. Tried %s and %s.", name, dllPath.c_str(), pluginPath.c_str());
 			return NULL;
 		}
 	}
@@ -649,8 +668,7 @@ HINSTANCE Orbiter::LoadModule (const char *path, const char *name)
 		LOGOUT(register_module ? "Loading module %s" : "Loading module %s (legacy interface)", name);
 		m_Plugin.push_back(module);
 	} else {
-		DWORD err = GetLastError();
-		LOGOUT_ERR ("Failed loading module %s (code %d)", cbuf, err);
+		LOGOUT_ERR ("Failed loading module %s (code %lu)", loadPath.c_str(), loadError);
 	}
 	return hDLL;
 }
@@ -858,7 +876,7 @@ HWND Orbiter::CreateRenderWindow (Config *pCfg, const char *scenario)
 	);
 	//for (i = 0; i < nmodule; i++) {
 	//	module[i].module->clbkSimulationStart (rendermode);
-	//	CHECKCWD(cwd,module[i].name);
+	//	CHECKCWD(cwd.c_str(),module[i].name);
 	//}
 
 	LOGOUT ("Finished setting up render state");
@@ -871,7 +889,7 @@ HWND Orbiter::CreateRenderWindow (Config *pCfg, const char *scenario)
 
 	for (auto it = m_Plugin.begin(); it != m_Plugin.end(); it++) {
 		it->pModule->clbkSimulationStart(rendermode);
-		CHECKCWD(cwd, it->sName.c_str());
+		CHECKCWD(cwd.c_str(), it->sName.c_str());
 	}
 
 	if (g_pane) {

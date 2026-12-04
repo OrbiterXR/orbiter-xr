@@ -5,6 +5,9 @@
 #define __LOG_H
 
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <direct.h>
 #include <windows.h>
 
 // comment the following line to suppress log file output
@@ -25,7 +28,6 @@ void LogOutVA(const char *format, va_list ap);
 void LogOutFineFormat (const char *msg, ...);   // Write a message to the log file if fine-grain output enabled
 inline void LogOutFine (const char *msg) { LogOutFineFormat ("%s", msg); }
 template<typename... Args> void LogOutFine (const char *msg, Args... args) { LogOutFineFormat (msg, args...); }
-void LogOut ();                       // Write current message to log file
 void LogOut_ErrorFormat (const char *func, const char *file, int line, const char *msg, ...);  // Write error message to log file
 inline void LogOut_Error (const char *func, const char *file, int line, const char *msg) { LogOut_ErrorFormat (func, file, line, "%s", msg); }
 template<typename... Args> void LogOut_Error (const char *func, const char *file, int line, const char *msg, Args... args) { LogOut_ErrorFormat (func, file, line, msg, args...); }
@@ -115,11 +117,8 @@ void PrintModules();
 #define dCHECK(test,msg,...)
 #endif
 
-#define CHECKCWD(cwd,name) { char c[512]; if(_getcwd(c,512) && strcmp(c,cwd)) { _chdir(cwd); LOGOUT_WARN("CWD modified by module %s - Fixing.",name); } }
-
-#ifndef __LOG_CPP
-extern char logs[256];
-#endif
+// Restore the working directory if a module changed it. An empty cwd means it was unknown, so nothing is checked.
+#define CHECKCWD(cwd,name) do { const char *checkcwd_expected_ = (cwd); if(checkcwd_expected_ && checkcwd_expected_[0]) { char *checkcwd_current_ = _getcwd(nullptr, 0); if(checkcwd_current_ && strcmp(checkcwd_current_,checkcwd_expected_)) { _chdir(checkcwd_expected_); LOGOUT_WARN("CWD modified by module %s - Fixing.",name); } free(checkcwd_current_); } } while (0)
 
 // trace memory allocation
 //#define TRACE_MEMALLOC

@@ -1,9 +1,8 @@
 // Copyright (c) Martin Schweiger
 // Licensed under the MIT License
 
-#define __LOG_CPP
-
 #include <string.h>
+#include <string>
 #include <fstream>
 #include <Windows.h>
 #include <Psapi.h>
@@ -15,8 +14,12 @@ using namespace std;
 extern char DBG_MSG[256];
 extern TimeData td;
 
-static char logname[256] = "Orbiter.log";
-static char logs[256] = "";
+static std::string &LogName()
+{
+	// Plugins can log during process teardown.
+	static std::string *name = new std::string("Orbiter.log");
+	return *name;
+}
 static bool finelog = false;
 static DWORD t0 = 0;
 
@@ -24,9 +27,9 @@ static LogOutFunc logOut = 0;
 
 void InitLog (const char *logfile, bool append)
 {
-	strcpy (logname, logfile);
-	ofstream ofs (logname, append ? ios::app : ios::out);
-	ofs << "**** " << logname << endl;
+	LogName() = logfile;
+	ofstream ofs (LogName(), append ? ios::app : ios::out);
+	ofs << "**** " << LogName() << endl;
 	t0 = timeGetTime();
 }
 
@@ -50,7 +53,9 @@ void LogOutFormat (const char *msg, ...)
 
 void LogOutVA(const char *format, va_list ap)
 {
-	FILE *f = fopen(logname, "a+t");
+	va_list apConsole;
+	va_copy(apConsole, ap);
+	FILE *f = fopen(LogName().c_str(), "a+t");
 	if (f) {
 		fprintf(f, "%010.3f: ", (timeGetTime() - t0) * 1e-3);
 		vfprintf(f, format, ap);
@@ -58,9 +63,17 @@ void LogOutVA(const char *format, va_list ap)
 		fclose(f);
 	}
 	if (logOut) {
-		vsnprintf(logs, 255, format, ap);
-		(*logOut)(logs);
+		va_list apMeasure;
+		va_copy(apMeasure, apConsole);
+		const int length = vsnprintf(nullptr, 0, format, apMeasure);
+		va_end(apMeasure);
+		if (length >= 0) {
+			std::string consoleLine(static_cast<size_t>(length) + 1, '\0');
+			vsnprintf(consoleLine.data(), consoleLine.size(), format, apConsole);
+			(*logOut)(consoleLine.c_str());
+		}
 	}
+	va_end(apConsole);
 }
 
 void LogOutFineFormat (const char *msg, ...)
@@ -68,24 +81,9 @@ void LogOutFineFormat (const char *msg, ...)
 	if (finelog) {
 		va_list ap;
 		va_start (ap, msg);
-		FILE *f = fopen (logname, "a+t");
-		if (f) {
-			fprintf (f, "%010.3f: ", (timeGetTime() - t0) * 1e-3);
-			vfprintf (f, msg, ap);
-			fputc ('\n', f);
-			fclose (f);
-		}
-		if (logOut) {
-			vsnprintf (logs, 255, msg, ap);
-			(*logOut)(logs);
-		}
+		LogOutVA(msg, ap);
 		va_end (ap);
 	}
-}
-
-void LogOut ()
-{
-	LogOut (logs);
 }
 
 void LogOut_ErrorFormat (const char *func, const char *file, int line, const char *msg, ...)
@@ -280,8 +278,7 @@ void LogOut_DDErr (HRESULT hr, const char *func, const char *file, int line) {
 	}
 	LogOut ("---------------------------------------------------------------");
 	LogOut (errmsg);
-	sprintf (logs, ">>> [%s | %s | %d]", func, file, line);
-	LogOut();
+	LogOut(">>> [%s | %s | %d]", func, file, line);
 	LogOut ("---------------------------------------------------------------");
 }
 
@@ -303,8 +300,7 @@ void LogOut_DIErr (HRESULT hr, const char *func, const char *file, int line) {
 	}
 	LogOut ("---------------------------------------------------------------");
 	LogOut (errmsg);
-	sprintf (logs, ">>> [%s | %s | %d]", func, file, line);
-	LogOut();
+	LogOut(">>> [%s | %s | %d]", func, file, line);
 	LogOut ("---------------------------------------------------------------");
 }
 

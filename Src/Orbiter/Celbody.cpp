@@ -901,10 +901,9 @@ void CELBODY2::clbkInit (FILEHANDLE cfg)
 	// Load external atmosphere modules
 	if (!hAtmModule) {
 		// 1: try Config\<Name>\Atmosphere.cfg for interactive setting
-		char fname[256], name[256];
-		oapiGetObjectName (hBody, name, 256);
-		strcat (name, "\\Atmosphere.cfg");
-		FILEHANDLE hFile = oapiOpenFile (name, FILE_IN, CONFIG);
+		char fname[512]; // oapiReadItem_string can write up to 512 bytes
+		const std::string name = std::string(((CelestialBody*)hBody)->Name()) + "\\Atmosphere.cfg";
+		FILEHANDLE hFile = oapiOpenFile (name.c_str(), FILE_IN, CONFIG);
 		if (oapiReadItem_string (hFile, (char*)"MODULE_ATM", fname) || oapiReadItem_string (cfg, (char*)"MODULE_ATM", fname)) {
 			if (_stricmp (fname, "[None]"))
 				LoadAtmosphereModule (fname);
@@ -943,10 +942,8 @@ bool CELBODY2::FreeAtmosphere ()
 
 bool CELBODY2::LoadAtmosphereModule (const char *fname)
 {
-	char path[256], name[256];
-	oapiGetObjectName (hBody, name, 256);
-	sprintf (path, "Modules\\Celbody\\%s\\Atmosphere", name);
-	if (!(hAtmModule = g_pOrbiter->LoadModule (path, fname))) return false;
+	const std::string path = std::string("Modules\\Celbody\\") + ((CelestialBody*)hBody)->Name() + "\\Atmosphere";
+	if (!(hAtmModule = g_pOrbiter->LoadModule (path.c_str(), fname))) return false;
 	ATMOSPHERE *(*func)(CELBODY2*) = (ATMOSPHERE*(*)(CELBODY2*))GetProcAddress (hAtmModule, "CreateAtmosphere");
 	if (!func) {
 		g_pOrbiter->UnloadModule (fname);

@@ -78,6 +78,9 @@ add_core_test_file(Orbiter.Log
 	${ORBITER_SOURCE_ROOT_DIR}/Src/Orbiter/TimeData.cpp
 )
 target_link_libraries(Orbiter.Log winmm version)
+if(MSVC)
+	target_sources(Orbiter.Log PRIVATE Orbiter.Log.manifest)
+endif()
 add_core_test_file(Orbiter.Config
 	${ORBITER_SOURCE_ROOT_DIR}/Src/Orbiter/Config.cpp
 	${ORBITER_SOURCE_ROOT_DIR}/Src/Orbiter/Vecmat.cpp
