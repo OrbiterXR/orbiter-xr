@@ -45,8 +45,8 @@ function(add_test_file test_name)
 	set_tests_properties(${test_name} PROPERTIES TIMEOUT 30)
 endfunction()
 
-# Utility function for self-contained tests that only need a few core source
-# files (listed after the test name) and neither the Orbiter library nor Lua
+# Utility function for tests that compile selected core sources (listed after
+# the test name). Add any other libraries or dependencies required by a test.
 function(add_core_test_file test_name)
 	add_executable(${test_name} "${test_name}.cpp" ${ARGN})
 
@@ -87,10 +87,16 @@ add_core_test_file(Orbiter.Config
 )
 if(ORBITER_BUILD_XRSOUND)
 	add_core_test_file(XRSound.Config
+		${ORBITER_SOURCE_ROOT_DIR}/Sound/XRSound/src/XRSoundConfigFileParser.cpp
 		${ORBITER_SOURCE_ROOT_DIR}/Sound/XRSound/src/Utils/ConfigFileParser.cpp
 	)
-	target_include_directories(XRSound.Config PRIVATE ${ORBITER_SOURCE_ROOT_DIR}/Sound/XRSound/src/Utils)
+	target_include_directories(XRSound.Config
+		PRIVATE ${ORBITER_SOURCE_ROOT_DIR}/Sound/XRSound/src
+		PRIVATE ${ORBITER_SOURCE_ROOT_DIR}/Sound/XRSound/src/Utils
+	)
 	target_compile_definitions(XRSound.Config PRIVATE _CRT_SECURE_NO_WARNINGS)
+	target_link_libraries(XRSound.Config ${ORBITER_LIB})
+	add_dependencies(XRSound.Config ${OrbiterTgt})
 endif()
 
 if (BUILD_ORBITER_SERVER)

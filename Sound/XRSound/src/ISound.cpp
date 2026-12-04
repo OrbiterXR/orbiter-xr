@@ -88,6 +88,15 @@ ISoundEngine::~ISoundEngine()
 
 }
 
+void ISoundEngine::LogFileErrorOnce(const char *pMessage, const char *soundFileName) const
+{
+    if (!m_loggedFileErrors.insert(std::string(pMessage) + soundFileName).second)
+        return;     // already logged this session
+
+    // Route filenames as data for compatibility with Orbiter 2024 logging.
+    oapiWriteLogV("%s%s (logged once per session)", pMessage, soundFileName);
+}
+
 ISound *ISoundEngine::play2D(const char *soundFileName, const bool playLooped, const bool startPaused, const bool track)
 {
     if (!m_initialized) return nullptr;
@@ -98,8 +107,8 @@ ISound *ISoundEngine::play2D(const char *soundFileName, const bool playLooped, c
         snd = new ISound(&m_engine, soundFileName, playLooped, startPaused);
     }
     catch (...) {
-        std::string message = std::string("XRSound: Error loading sound file: ") + soundFileName;
-        oapiWriteLogV("%s", message.c_str());   // prevent possible CTD when running against Orbiter 2024
+        // Keep the filename as data; passing it as a format string can crash Orbiter 2024.
+        LogFileErrorOnce("XRSound: Error loading sound file: ", soundFileName);
         return nullptr;
     }
 
@@ -108,6 +117,33 @@ ISound *ISoundEngine::play2D(const char *soundFileName, const bool playLooped, c
 
     Release(snd);
     return nullptr;
+}
+
+bool ISoundEngine::getSoundLengthMillis(const char *soundFileName, unsigned int &lengthMillis) const
+{
+    if (!soundFileName || !*soundFileName) return false;
+
+    // zero format/channels/sample rate in the default config means "use the file's native values", so outputSampleRate below
+    // is the rate that the length in PCM frames is expressed in.
+    ma_decoder_config config = ma_decoder_config_init_default();
+    ma_decoder decoder;
+    if (ma_decoder_init_file(soundFileName, &config, &decoder) != MA_SUCCESS) {
+        LogFileErrorOnce("XRSound: could not open sound file to get its length: ", soundFileName);
+        return false;
+    }
+
+    ma_uint64 lengthInFrames = 0;
+    const ma_result result = ma_decoder_get_length_in_pcm_frames(&decoder, &lengthInFrames);
+    const ma_uint32 sampleRate = decoder.outputSampleRate;
+    ma_decoder_uninit(&decoder);
+
+    if (result != MA_SUCCESS || lengthInFrames == 0 || sampleRate == 0) {
+        return false;   // length is unknown (e.g., a format that cannot report it) or zero
+    }
+
+    const ma_uint64 millis = (lengthInFrames * 1000) / sampleRate;
+    lengthMillis = (millis > 0xFFFFFFFFull) ? 0xFFFFFFFFu : static_cast<unsigned int>(millis);
+    return true;
 }
 
 void ISoundEngine::Release(ISound *snd)
@@ -212,17 +248,26 @@ void ISound::setPan(const float pan)
 
 bool ISound::setPlayPosition(const unsigned int pos)
 {
-    const ma_uint64 sampleRate = ma_engine_get_sample_rate(ma_sound_get_engine(&m_sound));
-    const ma_uint64 frame = (sampleRate * pos) / 1000;
+    ma_uint32 sampleRate = 0;
+    if (ma_sound_get_data_format(&m_sound, nullptr, nullptr, &sampleRate, nullptr, 0) != MA_SUCCESS || sampleRate == 0)
+        return false;
+
+    const ma_uint64 frame = (static_cast<ma_uint64>(sampleRate) * pos) / 1000;
+    ma_uint64 length = 0;
+    if ((ma_sound_get_length_in_pcm_frames(&m_sound, &length) == MA_SUCCESS) && (length > 0) && (frame > length))
+        return false;
+
     return ma_sound_seek_to_pcm_frame(&m_sound, frame) == MA_SUCCESS;
 }
 
-unsigned int ISound::getPlayPosition() const
+bool ISound::getPlayPosition(unsigned int &pos) const
 {
-    ma_uint64 frame;
-    ma_sound_get_cursor_in_pcm_frames(&m_sound, &frame);
+    ma_uint64 frame = 0;
+    ma_uint32 sampleRate = 0;
+    if (ma_sound_get_cursor_in_pcm_frames(&m_sound, &frame) != MA_SUCCESS ||
+        ma_sound_get_data_format(&m_sound, nullptr, nullptr, &sampleRate, nullptr, 0) != MA_SUCCESS || sampleRate == 0)
+        return false;
 
-    const ma_uint64 sampleRate = ma_engine_get_sample_rate(ma_sound_get_engine(&m_sound));
-
-    return static_cast<unsigned int>((frame * 1000) / sampleRate);
+    pos = static_cast<unsigned int>((frame * 1000) / sampleRate);
+    return true;
 }

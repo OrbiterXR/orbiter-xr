@@ -1,7 +1,7 @@
 // ==============================================================
 // XRSoundDLL.cpp : Main class file for XRSound Orbiter module.
 //
-// Copyright (c) 2018-2026 Douglas Beachy
+// Copyright (c) 2018-2026 Douglas Beachy and contributors
 // Licensed under the MIT License
 // ==============================================================
 
@@ -54,6 +54,17 @@ DLLCLBK XRSoundEngine *GetModuleXRSoundEngineInstance(const char *pUniqueModuleN
     return XRSoundDLL::GetXRSoundEngineInstance(pUniqueModuleName);
 }
 
+// Optional export used by the static library so older engine vtables remain unchanged.
+DLLCLBK bool GetXRSoundEffectiveVolume(XRSoundEngine *pEngine, const int soundID, float *pVolume)
+{
+    if (!pEngine || !pVolume)
+        return false;
+
+    return pEngine->GetEffectiveVolume(soundID, *pVolume);
+}
+static_assert(std::is_same<decltype(&GetXRSoundEffectiveVolume), GetXRSoundEffectiveVolumeFuncPtr>::value,
+    "The optional export signature must match the type used by XRSound.lib");
+
 // This is the single entry point for acquiring an XRSoundEngine instance for a given *vessel*.
 // It returns the existing XRSoundEngine instance for the supplied vessel if one already exists, otherwise it creates 
 // a new XREngine instance and returns that *if* the vessel should have any default sounds *or* it was invoked via a vessel's custom code. 
@@ -74,9 +85,7 @@ VesselXRSoundEngine *XRSoundDLL::GetXRSoundEngineInstance(const OBJHANDLE hVesse
     if (!bIsValidVessel)
     {
         // should never happen!
-        char msg[256];
-        snprintf(msg, 256, "XRSoundDLL::GetXRSoundEngineInstance ERROR: vessel handle passed is invalid! bInvokedByClientVessel = %d", bInvokedByClientVessel);
-        WriteLog(msg);
+        WriteLog(XRSOUND_FORMAT("XRSoundDLL::GetXRSoundEngineInstance ERROR: vessel handle passed is invalid! bInvokedByClientVessel = %d", bInvokedByClientVessel).c_str());
         return nullptr;
     }
 
@@ -93,22 +102,20 @@ VesselXRSoundEngine *XRSoundDLL::GetXRSoundEngineInstance(const OBJHANDLE hVesse
         // if this ship has thrusters; it should have default sounds
         const DWORD dwThrusterCount = pVessel->GetThrusterCount();
         const bool bShouldHaveDefaultSounds = (dwThrusterCount > 0);
-        char csVesselDesc[256];
         const char *pName = pVessel->GetName();
         const char *pClassName = pVessel->GetClassName();
-        snprintf(csVesselDesc, 256, "'%s' [class name '%s'], bInvokedByClientVessel = %d, dwThrusterCount = %u, bShouldHaveDefaultSounds = %d",
+        const std::string csVesselDesc = XRSOUND_FORMAT("'%s' [class name '%s'], bInvokedByClientVessel = %d, dwThrusterCount = %u, bShouldHaveDefaultSounds = %d",
             pName ? pName : "<unknown>", pClassName ? pClassName : "<unknown>", bInvokedByClientVessel, dwThrusterCount, bShouldHaveDefaultSounds);
 
         // if the request for an engine came from a vessel, it should *always* succeed, even if it would not normally have default sounds
         if (bInvokedByClientVessel || bShouldHaveDefaultSounds)
         {
-            char msg[256];
-            snprintf(msg, 256, "XRSoundDLL::GetXRSoundEngineInstance: creating new XRSoundEngine instance for vessel %s", static_cast<const char *>(csVesselDesc));
+            const std::string msg = XRSOUND_FORMAT("XRSoundDLL::GetXRSoundEngineInstance: creating new XRSoundEngine instance for vessel %s", csVesselDesc.c_str());
 
             pEngine = VesselXRSoundEngine::CreateInstance(hVessel);
             if (pEngine)
                 s_pInstance->m_allVesselsMap.insert(vesselHandle_XRSoundEnginePtr_Pair(hVessel, pEngine));  // add the new engine to our master map for vessels
-            s_pInstance->WriteLog(msg);
+            s_pInstance->WriteLog(msg.c_str());
         }
     }
     return pEngine;   // may be nullptr
@@ -136,17 +143,14 @@ ModuleXRSoundEngine *XRSoundDLL::GetXRSoundEngineInstance(const char *pUniqueMod
     if (!bIsValidModuleID)
     {
         // should never happen!
-        char msg[256];
-        snprintf(msg, 256, "XRSoundDLL::GetXRSoundEngineInstance ERROR: pUniqueModuleName passed is nullptr or empty!");
-        WriteLog(msg);
+        WriteLog(XRSOUND_FORMAT("XRSoundDLL::GetXRSoundEngineInstance ERROR: pUniqueModuleName passed is nullptr or empty!").c_str());
         return nullptr;
     }
 
     ModuleXRSoundEngine *pEngine = s_pInstance->FindXRSoundEngineForModule(pUniqueModuleName);
     if (!pEngine)   // no existing engine found for this module
     {
-        char csMsg[256];
-        snprintf(csMsg, 256, "XRSoundDLL::GetXRSoundEngineInstance: creating new XRSoundEngine instance for module '%s'", pUniqueModuleName);
+        std::string csMsg = XRSOUND_FORMAT("XRSoundDLL::GetXRSoundEngineInstance: creating new XRSoundEngine instance for module '%s'", pUniqueModuleName);
         pEngine = ModuleXRSoundEngine::CreateInstance(pUniqueModuleName);
         if (pEngine)
         {
@@ -155,9 +159,9 @@ ModuleXRSoundEngine *XRSoundDLL::GetXRSoundEngineInstance(const char *pUniqueMod
         }
         else
         {
-            snprintf(csMsg, 256, "XRSoundDLL::GetXRSoundEngineInstance: WARNING: nullptr or empty module name supplied; returning nullptr.");
+            csMsg = XRSOUND_FORMAT("XRSoundDLL::GetXRSoundEngineInstance: WARNING: could not create XRSoundEngine instance for module '%s'; returning nullptr.", pUniqueModuleName);
         }
-        s_pInstance->WriteLog(csMsg);
+        s_pInstance->WriteLog(csMsg.c_str());
     }
     
     return pEngine;   // may be nullptr
@@ -187,15 +191,7 @@ DLLCLBK void InitModule(HINSTANCE hDLL)
 // parse (or re-parse) our global XRSound.cfg file (this parse is vessel-independent)
 void XRSoundDLL::ParseGlobalConfigFile()
 {
-    // parse XRSound.log
-    XRSoundConfigFileParser &globalConfig = XRSoundDLL::GetGlobalConfig();
-    globalConfig.ParseFile();
-    if (globalConfig.ParseFailed())
-    {
-        char msg[256];
-        snprintf(msg, 256, "Error parsing configuration file '%s' -- see above error messages for details.", globalConfig.GetDefaultFilename());
-        globalConfig.WriteLog(msg);
-    }
+    XRSoundEngine::ParseGlobalConfigFile();
 }
 
 //==============================================================
@@ -233,8 +229,11 @@ XRSoundDLL::~XRSoundDLL()
 // states set according to the scenario data) and the render window has been opened (if applicable).
 void XRSoundDLL::clbkSimulationStart(RenderMode mode)
 {
-    // reparse our global (i.e., vessel-independent) config file in case the user dropped to the launchpad and restarted
-    XRSoundDLL::ParseGlobalConfigFile();
+    // The first sound engine may already have loaded the session config.
+    if (!XRSoundEngine::IsSoundEngineInitialized())
+        XRSoundDLL::ParseGlobalConfigFile();
+    else
+        WriteLog("XRSoundDLL::clbkSimulationStart: sound engine is already initialized this session, so the global config file was not re-parsed");
 
     // NOTE: this is too late to invoke XRSoundEngine::InitializeSoundEngine, since vessels need the engine to be available
     // before clbkSetClassCaps.
@@ -394,24 +393,34 @@ void XRSoundDLL::clbkPreStep(double simtDoNotUse, double simdt, double mjd)
     // use our simt that is not affected by MDJ changes
     const double simt = GetAbsoluteSimTime();
 
-    // for performance reasons, only update all the sound engines for all vessels n times per second, NOT every frame
+    // Refresh the vessel list at the configured interval and each sound engine on its own schedule.
     if (simt >= m_nextSoundEnginesRefreshSimt)
     {
         UpdateAllVesselsMap();
-
-        // loop through each sound-enabled vessel and update the volume / playback state of each
-        for (auto it = m_allVesselsMap.begin(); it != m_allVesselsMap.end(); it++)
-        {
-            const OBJHANDLE hVessel = it->first;
-            // The vessel should still be valid: UpdateAllVesselsMap removes deleted vessels.
-            if (!PreStepVesselWithSEH(hVessel, it->second, simt, simdt, mjd))
-            {
-                char csMsg[256];
-                snprintf(csMsg, 256, "XRSoundDLL::clbkPreStep ERROR: Access Violation in VesselXRSoundEngine::clbkPreStep for vessel %s", oapiIsVessel(hVessel) ? oapiGetVesselInterface(hVessel)->GetName() : "<invalid>");
-                WriteLog(csMsg);
-            }
-        }
         m_nextSoundEnginesRefreshSimt = simt + GetGlobalConfig().UpdateInterval;
+    }
+
+    // loop through each sound-enabled vessel and update the volume / playback state of each vessel whose own refresh is due
+    for (auto it = m_allVesselsMap.begin(); it != m_allVesselsMap.end(); it++)
+    {
+        const OBJHANDLE hVessel = it->first;
+        VesselXRSoundEngine *pEngine = it->second;
+        if (!pEngine)       // entries may be null
+            continue;
+
+        // Check the refresh time first: it is cheap, while oapiIsVessel walks Orbiter's whole vessel list, and this loop runs every frame.
+        if (!pEngine->IsRefreshDue(simt))
+            continue;
+
+        // A vessel that Orbiter deleted since the last vessel-list update is dropped by the next UpdateAllVesselsMap; skip it until then.
+        if (!oapiIsVessel(hVessel))
+            continue;
+
+        if (!PreStepVesselWithSEH(hVessel, pEngine, simt, simdt, mjd))
+        {
+            WriteLog(XRSOUND_FORMAT("XRSoundDLL::clbkPreStep ERROR: Access Violation in VesselXRSoundEngine::clbkPreStep for vessel %s", oapiIsVessel(hVessel) ? oapiGetVesselInterface(hVessel)->GetName() : "<invalid>").c_str());
+        }
+        pEngine->ScheduleNextRefresh(simt);     // uses this vessel's own active UpdateInterval
     }
 }
 

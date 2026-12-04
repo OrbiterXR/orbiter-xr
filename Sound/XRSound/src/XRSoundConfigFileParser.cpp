@@ -1,7 +1,7 @@
 // ==============================================================
 // XRSoundConfigFileParser.cpp : Parses XRSound.cfg
 //
-// Copyright (c) 2018-2026 Douglas Beachy
+// Copyright (c) 2018-2026 Douglas Beachy and contributors
 // Licensed under the MIT License
 //
 // This software is FREEWARE and may not be sold!e
@@ -15,16 +15,90 @@
 // Constructor
 XRSoundConfigFileParser::XRSoundConfigFileParser(const char *pConfigFile) :
     ConfigFileParser(pConfigFile, XRSOUND_LOG_FILE),
-    EnableVerboseLogging(false), LogVesselAnimations(false), LogThrusterData(false), MasterVolume(1.0), CabinAmbienceMin(7), CabinAmbienceMax(35), MusicVolume(1.0),
-    ATCVolume(1.0), ATCMinDelay(15), ATCMaxDelay(120), ATCAllowWhileLanded(true), ATCAllowDuringReentry(false), ATCAllowInAtmosphere(true),
-    ATCDelayPlanetDistance(400.0), ATCDelayPlanetMultiplier(5.0), LandingGearAnimationID(-1),
-    MusicOrder(SeqRandom::Random), MusicPlayInternal(MusicPlay::Off), MusicPlayExternal(MusicPlay::Space), UpdateInterval(0.05), SilenceOfSpace(true),
-    WarningGearIsUpAltitude(275), DisableAutopilotsTimeAccThreshold(100), MinThrusterLevelForRCSSoundEffects(0.05)
+    // Note: the [SYSTEM] settings are all initialized by ResetSystemSettingsToDefaults() below, so they are not in this list.
+    LandingGearAnimationID(-1), CabinAmbienceMin(CABIN_AMBIENCE_MIN_DEFAULT), CabinAmbienceMax(CABIN_AMBIENCE_MAX_DEFAULT),
+    ATCVolume(ATC_VOLUME_DEFAULT), ATCMinDelay(ATC_MIN_DELAY_DEFAULT), ATCMaxDelay(ATC_MAX_DELAY_DEFAULT),
+    ATCAllowWhileLanded(true), ATCAllowDuringReentry(false), ATCAllowInAtmosphere(true),
+    ATCDelayPlanetDistance(ATC_DELAY_PLANET_DISTANCE_DEFAULT), ATCDelayPlanetMultiplier(ATC_DELAY_PLANET_MULTIPLIER_DEFAULT),
+    WarningGearIsUpAltitude(WARNING_GEAR_IS_UP_ALTITUDE_DEFAULT),
+    MusicPlayInternal(MusicPlay::Off), MusicPlayExternal(MusicPlay::Space)
 {
-    // No prefix: SetLogPrefix(XRSOUND_CONFIG_FILE);  // will show "<timestamp> [Sound\XRSound.cfg] <log message>" in log file
+    ResetSystemSettingsToDefaults();
+}
+
+// Resets every [SYSTEM] setting to its built-in default; see the comment in the header.
+void XRSoundConfigFileParser::ResetSystemSettingsToDefaults()
+{
+    SupportedSoundFileTypes.clear();    // no built-in default: comes from XRSound.cfg
+    MusicFolder.clear();                // ditto (empty == music disabled)
+
+    MasterVolume = MASTER_VOLUME_DEFAULT;
+    MusicVolume = MUSIC_VOLUME_DEFAULT;
+    MusicOrder = SeqRandom::Random;
+
+    EnableVerboseLogging = false;
 #ifdef _DEBUG
     EnableVerboseLogging = true;        // always default to true for debug builds
 #endif
+    LogVesselAnimations = false;
+    LogThrusterData = false;
+    SilenceOfSpace = true;
+
+    UpdateInterval = UPDATE_INTERVAL_DEFAULT;
+    DisableAutopilotsTimeAccThreshold = DISABLE_AUTOPILOTS_TIME_ACC_THRESHOLD_DEFAULT;
+    MinThrusterLevelForRCSSoundEffects = MIN_THRUSTER_LEVEL_FOR_RCS_SOUND_EFFECTS_DEFAULT;
+}
+
+// Explicit mappings between the internal MusicOrder / MusicPlay enums and the public XRSound::MusicOrder / XRSound::MusicPlay enums.
+bool XRSoundConfigFileParser::MusicOrderToInternal(const int publicValue, SeqRandom &internalValue)
+{
+    switch (publicValue)
+    {
+    case static_cast<int>(XRSound::MusicOrder::Sequential):
+        internalValue = SeqRandom::Sequential;
+        return true;
+    case static_cast<int>(XRSound::MusicOrder::Random):
+        internalValue = SeqRandom::Random;
+        return true;
+    default:
+        return false;
+    }
+}
+
+int XRSoundConfigFileParser::MusicOrderToPublic(const SeqRandom internalValue)
+{
+    return static_cast<int>((internalValue == SeqRandom::Sequential) ? XRSound::MusicOrder::Sequential : XRSound::MusicOrder::Random);
+}
+
+bool XRSoundConfigFileParser::MusicPlayToInternal(const int publicValue, MusicPlay &internalValue)
+{
+    switch (publicValue)
+    {
+    case static_cast<int>(XRSound::MusicPlay::Off):
+        internalValue = MusicPlay::Off;
+        return true;
+    case static_cast<int>(XRSound::MusicPlay::Space):
+        internalValue = MusicPlay::Space;
+        return true;
+    case static_cast<int>(XRSound::MusicPlay::On):
+        internalValue = MusicPlay::On;
+        return true;
+    default:
+        return false;
+    }
+}
+
+int XRSoundConfigFileParser::MusicPlayToPublic(const MusicPlay internalValue)
+{
+    switch (internalValue)
+    {
+    case MusicPlay::Off:
+        return static_cast<int>(XRSound::MusicPlay::Off);
+    case MusicPlay::Space:
+        return static_cast<int>(XRSound::MusicPlay::Space);
+    default:
+        return static_cast<int>(XRSound::MusicPlay::On);
+    }
 }
 
 // Destructor
@@ -38,9 +112,7 @@ bool XRSoundConfigFileParser::ParseModuleSoundConfig(const char *pUniqueModuleNa
 {
     m_csConfigFilenames = GetDefaultFilename();
 
-    char csTemp[256];
-    snprintf(csTemp, 256, "[%s] Using configuration file: %s", pUniqueModuleName, GetConfigFilenames());
-    WriteLog(csTemp);
+    WriteLog(XRSOUND_FORMAT("[%s] Using configuration file: %s", pUniqueModuleName, GetConfigFilenames()).c_str());
 
     return ParseFile();  // ignore error here (any errors were already logged)
 }
@@ -81,10 +153,8 @@ bool XRSoundConfigFileParser::ParseVesselSoundConfig(VESSEL *pVessel)
         m_csOverrideFilename.clear();  // empty the filename to indicate it does not exist
     }
 
-    char csTemp[256];
     const char *pVesselName = pVessel->GetName();
-    snprintf(csTemp, 256, "[%s][class %s] Using configuration file(s): %s", pVesselName ? pVesselName : "<unknown>", pVesselClassName, GetConfigFilenames());
-    WriteLog(csTemp);
+    WriteLog(XRSOUND_FORMAT("[%s][class %s] Using configuration file(s): %s", pVesselName ? pVesselName : "<unknown>", pVesselClassName, GetConfigFilenames()).c_str());
 
     // parse the default config file first
     bool retVal = ParseFile();  // ignore error here (any errors were already logged)
@@ -126,7 +196,6 @@ bool XRSoundConfigFileParser::ParseLine(const char *pSection, const char *pPrope
     // TODO: once parser is complete, delete any of these that we d on't need
     int len;        // used by SECTION_STARTSWITH and PNAME_STARTSWITH macros
     bool processed = false;     // set to 'true' by macros if parameter processed; primarily used by subclasses, and the macros expect this variable to exist
-    char csMsg[256];      // used for constructing log messages
 
     // parse [SYSTEM] settings
     if (SECTION_MATCHES("SYSTEM"))
@@ -134,8 +203,7 @@ bool XRSoundConfigFileParser::ParseLine(const char *pSection, const char *pPrope
         // cannot override [SYSTEM] settings via vessel class override file, so check that here
         if (bParsingOverrideFile)
         {
-            snprintf(csMsg, 256, "WARNING parsing file [%s]: cannot override [SYSTEM] settings via a vessel class override file.", GetCurrentFilename(bParsingOverrideFile));
-            WriteLog(csMsg);
+            WriteLog(XRSOUND_FORMAT("WARNING parsing file [%s]: cannot override [SYSTEM] settings via a vessel class override file.", GetCurrentFilename(bParsingOverrideFile)).c_str());
             return false;
         }
 
@@ -149,7 +217,7 @@ bool XRSoundConfigFileParser::ParseLine(const char *pSection, const char *pPrope
         else if (PNAME_MATCHES("MasterVolume"))
         {
             SSCANF1("%f", &MasterVolume);
-            VALIDATE_FLOAT(&MasterVolume, 0, 1.0f, 1.0f);
+            VALIDATE_FLOAT(&MasterVolume, MASTER_VOLUME_MIN, MASTER_VOLUME_MAX, MASTER_VOLUME_DEFAULT);
         }
         else if (PNAME_MATCHES("LogVesselAnimations"))
         {
@@ -166,19 +234,19 @@ bool XRSoundConfigFileParser::ParseLine(const char *pSection, const char *pPrope
         else if (PNAME_MATCHES("UpdateInterval"))
         {
             SSCANF1("%lf", &UpdateInterval);
-            VALIDATE_DOUBLE(&UpdateInterval, 0.02, 1.0, 0.05);
+            VALIDATE_DOUBLE(&UpdateInterval, UPDATE_INTERVAL_MIN, UPDATE_INTERVAL_MAX, UPDATE_INTERVAL_DEFAULT);
         }
         else if (PNAME_MATCHES("DisableAutopilotsTimeAccThreshold"))
         {
             SSCANF1("%lf", &DisableAutopilotsTimeAccThreshold);
-            VALIDATE_DOUBLE(&DisableAutopilotsTimeAccThreshold, 0, 10000, 100);
+            VALIDATE_DOUBLE(&DisableAutopilotsTimeAccThreshold, DISABLE_AUTOPILOTS_TIME_ACC_THRESHOLD_MIN, DISABLE_AUTOPILOTS_TIME_ACC_THRESHOLD_MAX, DISABLE_AUTOPILOTS_TIME_ACC_THRESHOLD_DEFAULT);
         }
         else PARSE_STRING_PROPERTY(SupportedSoundFileTypes)
         else PARSE_STRING_PROPERTY(MusicFolder)
         else if (PNAME_MATCHES("MusicVolume"))
         {
             SSCANF1("%f", &MusicVolume);
-            VALIDATE_FLOAT(&MusicVolume, 0, 1.0f, 1.0f);
+            VALIDATE_FLOAT(&MusicVolume, MUSIC_VOLUME_MIN, MUSIC_VOLUME_MAX, MUSIC_VOLUME_DEFAULT);
         }
         else if (PNAME_MATCHES("MusicOrder"))
         {
@@ -201,7 +269,7 @@ bool XRSoundConfigFileParser::ParseLine(const char *pSection, const char *pPrope
         else if (PNAME_MATCHES("MinThrusterLevelForRCSSoundEffects"))
         {
             SSCANF1("%lf", &MinThrusterLevelForRCSSoundEffects);
-            VALIDATE_DOUBLE(&MinThrusterLevelForRCSSoundEffects, 0, 1.0, 0);
+            VALIDATE_DOUBLE(&MinThrusterLevelForRCSSoundEffects, MIN_THRUSTER_LEVEL_FOR_RCS_SOUND_EFFECTS_MIN, MIN_THRUSTER_LEVEL_FOR_RCS_SOUND_EFFECTS_MAX, MIN_THRUSTER_LEVEL_FOR_RCS_SOUND_EFFECTS_DEFAULT);
         }
         else
         {
@@ -288,7 +356,7 @@ bool XRSoundConfigFileParser::ParseLine(const char *pSection, const char *pPrope
         else if (PNAME_MATCHES("WarningGearIsUpAltitude"))
         {
             SSCANF1("%lf", &WarningGearIsUpAltitude);
-            VALIDATE_DOUBLE(&WarningGearIsUpAltitude, 0, 1000, 275);
+            VALIDATE_DOUBLE(&WarningGearIsUpAltitude, WARNING_GEAR_IS_UP_ALTITUDE_MIN, WARNING_GEAR_IS_UP_ALTITUDE_MAX, WARNING_GEAR_IS_UP_ALTITUDE_DEFAULT);
         }
         else
         {
@@ -302,12 +370,12 @@ bool XRSoundConfigFileParser::ParseLine(const char *pSection, const char *pPrope
         else if (PNAME_MATCHES("CabinAmbienceMin"))
         {
             SSCANF1("%d", &CabinAmbienceMin);
-            VALIDATE_INT(&CabinAmbienceMin, 7, 300, 7);
+            VALIDATE_INT(&CabinAmbienceMin, CABIN_AMBIENCE_DELAY_MIN, CABIN_AMBIENCE_DELAY_MAX, CABIN_AMBIENCE_MIN_DEFAULT);
         }
         else if (PNAME_MATCHES("CabinAmbienceMax"))
         {
             SSCANF1("%d", &CabinAmbienceMax);
-            VALIDATE_INT(&CabinAmbienceMax, 7, 300, 35);
+            VALIDATE_INT(&CabinAmbienceMax, CABIN_AMBIENCE_DELAY_MIN, CABIN_AMBIENCE_DELAY_MAX, CABIN_AMBIENCE_MAX_DEFAULT);
         }
         else PARSE_STRING_PROPERTY(AltitudeCalloutsGroup)
         else PARSE_STRING_PROPERTY(DockingDistanceCalloutsGroup)
@@ -327,17 +395,17 @@ bool XRSoundConfigFileParser::ParseLine(const char *pSection, const char *pPrope
         else if (PNAME_MATCHES("Volume"))
         {
             SSCANF1("%f", &ATCVolume);
-            VALIDATE_FLOAT(&ATCVolume, 0, 1.0f, 1.0f);
+            VALIDATE_FLOAT(&ATCVolume, ATC_VOLUME_MIN, ATC_VOLUME_MAX, ATC_VOLUME_DEFAULT);
         }
         else if (PNAME_MATCHES("MinDelay"))
         {
             SSCANF1("%d", &ATCMinDelay);
-            VALIDATE_INT(&ATCMinDelay, 10, 900, 15);
+            VALIDATE_INT(&ATCMinDelay, ATC_DELAY_MIN, ATC_DELAY_MAX, ATC_MIN_DELAY_DEFAULT);
         }
         else if (PNAME_MATCHES("MaxDelay"))
         {
             SSCANF1("%d", &ATCMaxDelay);
-            VALIDATE_INT(&ATCMaxDelay, 10, 900, 120);
+            VALIDATE_INT(&ATCMaxDelay, ATC_DELAY_MIN, ATC_DELAY_MAX, ATC_MAX_DELAY_DEFAULT);
         }
         else if (PNAME_MATCHES("AllowWhileLanded"))
         {
@@ -354,12 +422,12 @@ bool XRSoundConfigFileParser::ParseLine(const char *pSection, const char *pPrope
         else if (PNAME_MATCHES("DelayPlanetDistance"))
         {
             SSCANF1("%lf", &ATCDelayPlanetDistance);
-            VALIDATE_DOUBLE(&ATCDelayPlanetDistance, 0, 1e6, 400);
+            VALIDATE_DOUBLE(&ATCDelayPlanetDistance, ATC_DELAY_PLANET_DISTANCE_MIN, ATC_DELAY_PLANET_DISTANCE_MAX, ATC_DELAY_PLANET_DISTANCE_DEFAULT);
         }
         else if (PNAME_MATCHES("DelayPlanetMultiplier"))
         {
             SSCANF1("%lf", &ATCDelayPlanetMultiplier);
-            VALIDATE_DOUBLE(&ATCDelayPlanetMultiplier, 1, 100, 5);
+            VALIDATE_DOUBLE(&ATCDelayPlanetMultiplier, ATC_DELAY_PLANET_MULTIPLIER_MIN, ATC_DELAY_PLANET_MULTIPLIER_MAX, ATC_DELAY_PLANET_MULTIPLIER_DEFAULT);
         }
         else
         {
@@ -371,8 +439,7 @@ bool XRSoundConfigFileParser::ParseLine(const char *pSection, const char *pPrope
         // cannot override [VESSEL] settings via the global XRSound.cfg; that makes no sense
         if (!bParsingOverrideFile)
         {
-            snprintf(csMsg, 256, "WARNING parsing file [%s]: [VESSEL] properties are inherently vessel class-specific and therefore have no meaning in the global .cfg file.", GetCurrentFilename(bParsingOverrideFile));
-            WriteLog(csMsg);
+            WriteLog(XRSOUND_FORMAT("WARNING parsing file [%s]: [VESSEL] properties are inherently vessel class-specific and therefore have no meaning in the global .cfg file.", GetCurrentFilename(bParsingOverrideFile)).c_str());
             return false;
         }
         
@@ -388,8 +455,7 @@ bool XRSoundConfigFileParser::ParseLine(const char *pSection, const char *pPrope
         // these are only valid for vessel override .cfg files, NOT the master file
         if (!bParsingOverrideFile)
         {
-            snprintf(csMsg, 256, "WARNING parsing file [%s]: [animation_*] properties are inherently vessel class-specific and therefore have no meaning in the global .cfg file.", GetCurrentFilename(bParsingOverrideFile));
-            WriteLog(csMsg);
+            WriteLog(XRSOUND_FORMAT("WARNING parsing file [%s]: [animation_*] properties are inherently vessel class-specific and therefore have no meaning in the global .cfg file.", GetCurrentFilename(bParsingOverrideFile)).c_str());
             return false;
         }
 
@@ -398,9 +464,8 @@ bool XRSoundConfigFileParser::ParseLine(const char *pSection, const char *pPrope
         sscanf(pSection + 10, "%d", &animationID); 
         if (animationID < 0)
         { 
-            snprintf(csMsg, 256, "ERROR: Invalid [animation] section name ('%s'): missing or invalid animation ID.  Format should be [animation_#]; e.g., [animation_7].",
-                pSection);
-            WriteLog(csMsg);
+            WriteLog(XRSOUND_FORMAT("ERROR: Invalid [animation] section name ('%s'): missing or invalid animation ID.  Format should be [animation_#]; e.g., [animation_7].",
+                pSection).c_str());
             return false;
         }
 
@@ -419,19 +484,17 @@ bool XRSoundConfigFileParser::ParseLine(const char *pSection, const char *pPrope
 invalid_section:
     // our base class will provide more details in the line following this one
     if (*pSection == 0)
-        strncpy(csMsg, "Missing [section] line (e.g., '[GENERAL]')", 256);
+        WriteLog("Missing [section] line (e.g., '[GENERAL]')");
     else
     {
-        snprintf(csMsg, 256, "Invalid [section] value: '%s'", pSection);
+        WriteLog(XRSOUND_FORMAT("Invalid [section] value: '%s'", pSection).c_str());
     }
-    WriteLog(csMsg);
     return false;
 
     // invalid property name handler
 invalid_property_name:
     // our base class will provide more details in the line following this one
-    snprintf(csMsg, 256, "Invalid property name: '%s' in section [%s]", pPropertyName, pSection);
-    WriteLog(csMsg);
+    WriteLog(XRSOUND_FORMAT("Invalid property name: '%s' in section [%s]", pPropertyName, pSection).c_str());
     return false;
 }
 
@@ -497,14 +560,28 @@ bool XRSoundConfigFileParser::AddOrUpdateAnimationState(const int animationID, c
         PARSE_PLAYBACK_TYPE(Wind)
         else
         {
-            char msg[256];
-            snprintf(msg, 256, "ERROR: Invalid playback type: '%s'.  Valid playback types are InternalOnly, BothViewFar, BothViewMedium, BothViewClose, Radio, and Wind.", pName);
-            WriteLog(msg);
+            WriteLog(XRSOUND_FORMAT("ERROR: Invalid playback type: '%s'.  Valid playback types are InternalOnly, BothViewFar, BothViewMedium, BothViewClose, Radio, and Wind.", pName).c_str());
             return false;
         }
 
         // playback type is valid!
         pAnimationSounds->SetPlaybackType(type);
+    }
+    else if (_stricmp(pName, "Volume") == 0)
+    {
+        float volume = XRSoundConfigFileParser::ANIMATION_VOLUME_DEFAULT;
+        // A failed conversion or an unordered value (NaN) must reset even an earlier valid Volume entry.
+        if ((sscanf(pValue, "%f", &volume) < 1) ||
+            !((volume >= ANIMATION_VOLUME_MIN) && (volume <= ANIMATION_VOLUME_MAX)))
+        {
+            WriteLog(XRSOUND_FORMAT("ERROR: Invalid Volume '%s' for animation ID %d. Volume must be from %.1f to %.1f; using %.1f.",
+                pValue, animationID, ANIMATION_VOLUME_MIN, ANIMATION_VOLUME_MAX, ANIMATION_VOLUME_DEFAULT).c_str());
+            pAnimationSounds->SetVolume(ANIMATION_VOLUME_DEFAULT);
+            return false;
+        }
+
+        pAnimationSounds->SetVolume(volume);
+        WriteLog(XRSOUND_FORMAT("XRSoundConfigFileParser: animation ID %d volume = %.3f", animationID, volume).c_str());
     }
     else if (_stricmp(pName, "IsLandingGear") == 0)
     { 
@@ -513,9 +590,7 @@ bool XRSoundConfigFileParser::AddOrUpdateAnimationState(const int animationID, c
         if (bIsLandingGear)
         {
             LandingGearAnimationID = animationID;
-            char msg[256];
-            snprintf(msg, 256, "XRSoundConfigFileParser: using landing gear animation ID %d", animationID);
-            WriteLog(msg);
+            WriteLog(XRSOUND_FORMAT("XRSoundConfigFileParser: using landing gear animation ID %d", animationID).c_str());
         }
     }
     else   // let's see if it's a door sound + wav file 
@@ -535,9 +610,7 @@ bool XRSoundConfigFileParser::AddOrUpdateAnimationState(const int animationID, c
         PARSE_STATE_TYPE(Closed)
         else
         {
-            char msg[256];
-            snprintf(msg, 256, "ERROR: Invalid sound event type: '%s'.  Valid sound event types are Opening, Open, Moving, Closing, and Closed.", pName);
-            WriteLog(msg);
+            WriteLog(XRSOUND_FORMAT("ERROR: Invalid sound event type: '%s'.  Valid sound event types are Opening, Open, Moving, Closing, and Closed.", pName).c_str());
             return false;
         }
 
@@ -545,9 +618,7 @@ bool XRSoundConfigFileParser::AddOrUpdateAnimationState(const int animationID, c
         // the user knows immediately on simulation start if his vessel override .cfg file is wrong.
         if (!IsFileReadable(pValue))
         {
-            char msg[256];
-            snprintf(msg, 256, "ERROR: Sound file does not exist or is not readable: '%s' (remember that sound paths are relative to $ORBITER_ROOT)", pValue);
-            WriteLog(msg);
+            WriteLog(XRSOUND_FORMAT("ERROR: Sound file does not exist or is not readable: '%s' (remember that sound paths are relative to $ORBITER_ROOT)", pValue).c_str());
             return false;
         }
 
@@ -591,7 +662,7 @@ std::vector<const AnimationSounds *> XRSoundConfigFileParser::GetAllAnimationSou
 // Constructor
 AnimationSounds::AnimationSounds(const int animationID) :
     m_animationID(animationID), m_playbackType(XRSound::PlaybackType::BothViewClose),
-    m_openCloseSoundID(-1), m_movingSoundID(-1)
+    m_volume(XRSoundConfigFileParser::ANIMATION_VOLUME_DEFAULT), m_openCloseSoundID(-1), m_movingSoundID(-1)
 {
 }
 
@@ -655,7 +726,7 @@ int AnimationSounds::GetSoundIDForAnimationState(AnimationState::StateType state
         break;
 
     case AnimationState::StateType::Moving:
-        animationID = GetOpenCloseSoundID();
+        animationID = GetMovingSoundID();
         break;
 
     default:

@@ -7,10 +7,12 @@
 #include <io.h>
 #include <time.h>
 #include <fstream>
+#include <string>
 #include "Uxtheme.h"
 #include <commctrl.h>
 #include "Resource.h"
 #include "Orbiter.h"
+#include "CoreVersion.h"
 #include "Launchpad.h"
 #include "TabScenario.h"
 #include "TabOptions.h"
@@ -35,6 +37,7 @@ using namespace std;
 static orbiter::LaunchpadDialog *g_pDlg = 0;
 static time_t time0 = 0;
 static UINT timerid = 0;
+static constexpr LONG LaunchpadMinWidth = 600;
 
 const DWORD dlgcol = 0xF0F4F8; // main dialog background colour
 
@@ -104,14 +107,22 @@ bool orbiter::LaunchpadDialog::Create (bool startvideotab)
 		Resize (hDlg, client0.right, client0.bottom, SIZE_RESTORED);
 		if (pCfg->rLaunchpad.right > pCfg->rLaunchpad.left) {
 			RECT dr, lr = pCfg->rLaunchpad;
-			int x = lr.left, y = lr.top, w = lr.right-lr.left, h = lr.bottom-lr.top;
+			int x = lr.left, y = lr.top;
+			int w = max (lr.right-lr.left, LaunchpadMinWidth), h = lr.bottom-lr.top;
 			GetWindowRect (GetDesktopWindow(), &dr);
 			x = min (max ((LONG)x, dr.left), dr.right-w);
 			y = min (max ((LONG)y, dr.top), dr.bottom-h);
 			SetWindowPos (hDlg, 0, x, y, w, h, 0);
 		}
-		SetWindowText (GetDlgItem (hDlg, IDC_BLACKBOX), SIG4 "  \n" SIG2 "  \n" SIG1AA "  \n" SIG1AB "  ");
-		SetWindowText (GetDlgItem (hDlg, IDC_VERSION), SIG7);
+		const string rightPadding = "    ";
+		const string lineBreak = rightPadding + '\n';
+		const string versionInfo = string(orbiter::CoreDisplayName()) + lineBreak
+			+ orbiter::CoreBuildDescription() + lineBreak
+			+ SIG2 + lineBreak + SIG1B + rightPadding;
+		SetWindowText (GetDlgItem (hDlg, IDC_BLACKBOX), versionInfo.c_str());
+		char versionLabel[16];
+		snprintf(versionLabel, sizeof(versionLabel), "v.%06d", orbiter::CoreNumericVersion());
+		SetWindowText (GetDlgItem (hDlg, IDC_VERSION), versionLabel);
 		Show();
 		if (startvideotab) {
 			SwitchTabPage (hDlg, PG_VID);
@@ -420,7 +431,7 @@ INT_PTR orbiter::LaunchpadDialog::DlgProc (HWND hWnd, UINT uMsg, WPARAM wParam, 
 //		return (LRESULT)hDlgBrush;
 	case WM_GETMINMAXINFO: {
 		LPMINMAXINFO lpMMI = (LPMINMAXINFO)lParam;
-		lpMMI->ptMinTrackSize.x = 550;
+		lpMMI->ptMinTrackSize.x = LaunchpadMinWidth;
 		lpMMI->ptMinTrackSize.y = 350;
 		}
 		return 0;

@@ -23,6 +23,7 @@ set(common_src
 	Mesh.cpp
 	Nav.cpp
 	Orbiter.cpp
+	CoreVersion.cpp
 	PlaybackEd.cpp
 	Psys.cpp
 	Script.cpp
@@ -153,6 +154,15 @@ set(Orbiter_depends
 # Orbiter executable (graphics server version)
 add_executable(Orbiter ${common_src})
 
+set(ORB_VERSION_HEADER "${CMAKE_CURRENT_BINARY_DIR}/CoreVersion.generated.h")
+add_custom_target(OrbiterVersionInfo
+	COMMAND ${CMAKE_COMMAND} -DOUTPUT_FILE=${ORB_VERSION_HEADER} -P ${CMAKE_CURRENT_SOURCE_DIR}/GenerateCoreVersion.cmake
+	BYPRODUCTS ${ORB_VERSION_HEADER}
+	DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/GenerateCoreVersion.cmake
+	VERBATIM
+)
+add_dependencies(Orbiter OrbiterVersionInfo)
+
 set_target_properties(Orbiter
 	PROPERTIES
 	LINK_FLAGS "/SUBSYSTEM:CONSOLE /ENTRY:WinMainCRTStartup"
@@ -184,6 +194,4 @@ add_custom_command(TARGET ${OrbiterTgt}	POST_BUILD
 	COMMAND ${CMAKE_COMMAND} -E copy ${ORBITER_LIB} ${ORBITER_BINARY_SDK_DIR}/lib/ 
 )
 
-string(TIMESTAMP DATE "%d %b %Y")
-string(TIMESTAMP VERSION "%y%m%d")
 configure_file(about.hpp.in about.hpp @ONLY)

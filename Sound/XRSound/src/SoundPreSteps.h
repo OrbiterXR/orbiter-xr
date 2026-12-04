@@ -1,7 +1,7 @@
 // ==============================================================
 // Defines the default sounds for XRSound.
 // 
-// Copyright (c) 2018-2026 Douglas Beachy
+// Copyright (c) 2018-2026 Douglas Beachy and contributors
 // Licensed under the MIT License
 // ==============================================================
 
@@ -28,6 +28,12 @@ public:
     {
         _ASSERTE(m_pEngine);
         return m_pEngine->GetConfig();
+    }
+
+    const XRSoundEngine::ActiveValues &GetActive() const
+    {
+        _ASSERTE(m_pEngine);
+        return m_pEngine->GetActive();
     }
 
     bool HasFocus() const
@@ -62,6 +68,10 @@ protected:
     bool LoadWav(const int soundID, const char *pSoundFilename, const XRSound::PlaybackType playbackType);
     bool PlayWav(const int soundID, const bool bLoop = false, const float volume = 1.0);
     bool LoadAndPlayWavUsingID(const int soundID, const std::string &pWavFile, const bool bLoop, const XRSound::PlaybackType playbackType, const float volume = 1.0);
+
+    // Plays the loaded slot, or loads and plays pConfiguredWavFile if empty.
+    // Returns false on a load or playback failure. An unconfigured slot is a no-op.
+    bool PlayDefaultWavUsingID(const int soundID, const std::string &pConfiguredWavFile, const bool bLoop, const XRSound::PlaybackType playbackType, const float volume = 1.0);
     bool StopWav(const int soundID);
 
     VesselXRSoundEngine *m_pEngine;
@@ -76,9 +86,11 @@ public:
 
     bool IsInitialized() const { return (m_soundID > 0); }
     // Do not override 'GetSoundID()': some subclasses use more than a single sound ID, so we cannot reliably search for them
+    // (the one exception is DefaultSoundGroupPreStep, which has exactly one slot and overrides it so that VesselXRSoundEngine::FindDefaultSoundGroupPreStep works)
 
     // Default implementation; if you override this, make sure to set m_soundID from soundID.
-    // Returns true if initialization successful, false if sound is disabled or file load failed (the sound will not play)
+    // Returns true if initialization succeeds, false if the sound is disabled or its file cannot be loaded. The caller keeps this prestep registered either way;
+    // it stays silent and inactive until a client supplies a file via LoadWav (see IsWavLoaded).
     virtual bool Initialize(const int soundID, const char *pSoundFilename, const XRSound::PlaybackType playbackType);
 
 protected:
@@ -86,13 +98,16 @@ protected:
     XRSound::PlaybackType m_playbackType;
     bool m_bWavPresent;
 
+    // Returns whether XRSound or a client has loaded this slot.
+    bool IsWavLoaded() const;
+
     // this is invoked at every timestep; subclasses should decide when to play or stop their sound
     virtual void clbkPreStep(const double simt, const double simdt, const double mjd) = 0;
 
     // methods that act on our m_soundID
     bool LoadWav(const char *pSoundFilename);
     bool LoadAndPlayWav(const char *pSoundFilename, float volume = 1.0); // plays non-looped
-    virtual bool PlayWav(const bool bLoop = false, float volume = 1.0);  // virtual so child subclasses can hook it and override the volume set by superclass call
+    virtual bool PlayWav(const bool bLoop = false, float volume = 1.0);  // virtual so child subclasses can hook it
     bool StopWav();
     bool IsWavPlaying() const;
     bool SetPaused(const bool bPause);

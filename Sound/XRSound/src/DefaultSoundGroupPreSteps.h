@@ -1,7 +1,7 @@
 // ==============================================================
 // Defines the default group sound handlers for XRSound.
 // 
-// Copyright (c) 2018-2026 Douglas Beachy
+// Copyright (c) 2018-2026 Douglas Beachy and contributors
 // Licensed under the MIT License
 // ==============================================================
 
@@ -23,9 +23,18 @@ class DefaultSoundGroupPreStep : public DefaultSoundPreStep
 public:
     DefaultSoundGroupPreStep(VesselXRSoundEngine *pEngine);
     virtual ~DefaultSoundGroupPreStep();
+    // Returns false when the group is disabled or its folder cannot be scanned.
     virtual bool Initialize(const int soundID, const char *pFolderSubpath, const XRSound::PlaybackType playbackType) override;
+
+    // A group has exactly one sound slot, so it can be found by sound ID (see VesselXRSoundEngine::FindDefaultSoundGroupPreStep).
+    virtual int GetSoundID() const override { return m_soundID; }
+
+    // Replaces the active folder only after a successful scan with supported files.
     bool SetFolder(const char *pFolderSubpath);
-    const char *GetFolder() const { return m_csFolderSubpath.c_str(); }
+    const char *GetFolder() const { return m_csFolderSubpath.c_str(); }   // empty if no folder has been set (the group is disabled)
+
+    // Returns true when the group has files to play.
+    bool HasSoundFiles() const { return (m_pSoundFilesList && !m_pSoundFilesList->IsEmpty()); }
     std::string GetRandomSoundFile();
     std::string GetNextSoundFile();
     bool LoadWavWithBasename(const char *pBasename);
@@ -45,6 +54,9 @@ public:
     RandomDefaultSoundGroupPreStep(VesselXRSoundEngine *pEngine);
     virtual void clbkPreStep(const double simt, const double simdt, const double mjd) override;
 
+    // Reschedules the next clip from the current time using the active delay settings.
+    void ResetTimer();
+
 protected:
     // subclasses should return true if sound is OK to play right now (invoked when next sound is due to play)
     virtual bool ShouldPlayNow(const double simt, const double simdt, const double mjd) = 0;
@@ -61,7 +73,6 @@ protected:
     virtual MinMaxDelay GetMinMaxDelay() = 0;
 
     void PlayRandom();
-    void ResetTimer();
 
     double m_nextPlayTime;  // this is in *realitime*, not simt
 };
@@ -88,7 +99,6 @@ protected:
     virtual bool ShouldPlayNow(const double simt, const double simdt, const double mjd) override;
     virtual MinMaxDelay GetMinMaxDelay() override;
 
-    virtual bool PlayWav(const bool bLoop, float volume = 1.0) override;
 };
 
 class AltitudeCalloutsDefaultSoundGroupPreStep : public DefaultSoundGroupPreStep

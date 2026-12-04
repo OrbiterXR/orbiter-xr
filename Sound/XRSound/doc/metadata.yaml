@@ -1,0 +1,8 @@
+# No title: it would make pandoc emit its own title page ahead of 00-title-page.md.
+# title-meta still sets the PDF document title.
+title-meta: XRSound User Manual
+author: Douglas Beachy and contributors
+documentclass: article
+fontsize: 11pt
+geometry: margin=1in
+colorlinks: true
