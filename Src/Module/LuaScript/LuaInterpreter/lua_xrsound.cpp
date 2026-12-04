@@ -7,14 +7,12 @@
 #include "XRSound.h"
 #include <cmath>
 #include <limits>
+#include <vector>
 
-// Accept only finite whole numbers representable as int.
+// Raise Lua's normal number type error for non-numbers; report invalid numeric values to the caller.
 static bool xrsound_get_integer(lua_State *L, const int index, int &value)
 {
-	if (!lua_isnumber(L, index))
-		return false;
-
-	const lua_Number number = lua_tonumber(L, index);
+	const lua_Number number = luaL_checknumber(L, index);
 	if (!std::isfinite(static_cast<double>(number)) || (std::floor(number) != number) ||
 		(number < std::numeric_limits<int>::min()) || (number > std::numeric_limits<int>::max()))
 		return false;
@@ -22,7 +20,6 @@ static bool xrsound_get_integer(lua_State *L, const int index, int &value)
 	value = static_cast<int>(number);
 	return true;
 }
-#include <vector>
 
 void Interpreter::LoadXRSoundAPI ()
 {
@@ -249,9 +246,12 @@ int Interpreter::xrsound_create_instance (lua_State *L)
 
 /***
 xrsound class: Lua access to XRSound objects
-@classmod xrsound
 
-XRSound 4.1 volume and setting calls read or change only the proxy for this object. They never change the configuration defaults or another vessel's or module's values. A getter returns nil when the corresponding C++ API call fails, including when the loaded XRSound.dll does not support 4.1.
+XRSound 4.1 volume and setting calls read or change the values for this vessel or module's sound engine; proxy objects for the same vessel or module share those values. They never change configuration defaults or another engine's values. A getter returns nil when the corresponding C++ API call fails, including when the loaded XRSound.dll does not support 4.1.
+Volume getters return C++ float values as Lua numbers, so compare them with a tolerance rather than exact equality.
+For 4.1 calls that take an integer ID or enum, an argument that cannot be converted to a number (including nil) raises Lua's usual argument error. A fractional or out-of-range number is an invalid value: setters return false and getters return nil.
+
+@classmod xrsound
 */
 
 /***
@@ -272,10 +272,14 @@ int Interpreter::xrsound_is_present(lua_State *L)
 /***
 XRSound version.
 
-Returns the version of XRSound.dll, or 0 if DLL not present.
+Returns the version of XRSound.dll, or 0 if DLL not present. The value is a C++ float, so round to two decimal places before comparing versions in Lua.
 
 @function get_version
 @treturn number XRSound version
+@usage
+if math.floor(sound:get_version() * 100 + 0.5) >= 410 then
+	-- XRSound 4.1 or newer.
+end
 */
 int Interpreter::xrsound_get_version(lua_State *L)
 {
@@ -335,7 +339,7 @@ When volume is omitted or nil, XRSound uses the value stored for this sound ID. 
 @function play_wav
 @tparam number soundID vessel-instance-unique sound ID originally passed to LoadWav
 @tparam[opt=false] boolean loop true to loop sound continuously until stop_wav called, false to play only once
-@tparam[opt=XRSound::UseStoredVolume] number volume 0 (muted) - 1.0 (loudest); omitted or nil uses the volume stored for this sound ID. It starts at 1.0 and each explicit PlayWav volume is stored for later calls without a volume. Older XRSound.dll versions use 1.0 for this default.
+@tparam[opt=nil] number volume 0 (muted) - 1.0 (nominal maximum); values above 1.0 remain supported for existing clients. Omitted or nil uses the volume stored for this sound ID. It starts at 1.0 and each explicit PlayWav volume becomes the stored value. Older XRSound.dll versions use 1.0 when the volume is omitted.
 @treturn boolean true on success, false if invalid sound ID or if XRSound.dll not present.
 @usage
 function clbk_consumebufferedkey(key, down, kstate)
@@ -620,7 +624,7 @@ XRSound 4.1 and newer remembers a position set on a loaded sound that is not pla
 @function set_playposition
 @tparam number soundID unique sound ID originally passed to LoadWav and PlayWav
 @tparam number positionMillis  must be between zero (the start of the file) and the length of the file, in milliseconds
-@treturn boolean true on success, false if the position or sound ID is invalid, or if the sound is not playing on older XRSound versions.
+@treturn boolean true on success, false if the position or sound ID is invalid, or if the sound is not playing on older XRSound versions. For an active sound, a position beyond its known length is rejected and leaves the current position unchanged. For a pending 4.1 seek whose length was not measured yet, playback starts at the beginning if the position is beyond the sound's length.
 */
 int Interpreter::xrsound_set_playposition(lua_State *L)
 {
@@ -652,11 +656,11 @@ int Interpreter::xrsound_get_playposition(lua_State *L)
 }
 
 /***
-Set one of this proxy's active volume levels.
+Set one of this vessel or module's active volume levels. Proxies for the same vessel or module share them.
 @function set_volume
 @tparam number volumeType See @{types.VolumeType|VolumeType}.
 @tparam number level Absolute level from 0 to 1.
-@treturn boolean true on success; false if the level or type is invalid, or XRSound 4.1 is unavailable.
+@treturn boolean true on success; false if the level or type value is invalid, or XRSound 4.1 is unavailable.
 */
 int Interpreter::xrsound_set_volume(lua_State *L)
 {
@@ -672,10 +676,10 @@ int Interpreter::xrsound_set_volume(lua_State *L)
 }
 
 /***
-Read one of this proxy's active volume levels: its configured starting level or most recent value set in this session.
+Read one of this vessel or module's active volume levels: its configured starting level or most recent value set in this session.
 @function get_volume
 @tparam number volumeType See @{types.VolumeType|VolumeType}.
-@treturn number|nil Current level, or nil if the type is invalid or XRSound 4.1 is unavailable.
+@treturn number|nil Current level, or nil if the type value is invalid or XRSound 4.1 is unavailable. The value is returned at C++ float precision; use a tolerance when comparing it to another number.
 */
 int Interpreter::xrsound_get_volume(lua_State *L)
 {
@@ -714,7 +718,7 @@ int Interpreter::xrsound_set_soundvolume(lua_State *L)
 }
 
 /***
-Read the stored volume for a client-loaded sound or the item-level multiplier for a default, group, or animation sound.
+Read the stored volume for a client-loaded sound or the item-level multiplier for a default, group, or animation sound. A client sound's stored value may exceed 1.0 when set through play_wav for compatibility with existing clients; set_soundvolume accepts only 0 to 1.0. Values are returned at C++ float precision, so use a tolerance for numeric comparisons.
 @function get_soundvolume
 @tparam number soundID
 @treturn number|nil Volume, or nil if the ID is unsupported or XRSound 4.1 is unavailable.
@@ -736,7 +740,7 @@ int Interpreter::xrsound_get_soundvolume(lua_State *L)
 }
 
 /***
-Override a sound's playback type. This takes effect immediately and can be set before a default or animation sound is loaded; the override is retained when XRSound reloads its file. A later load_wav of another sound replaces it. Module proxies store the type, but module sounds always play as Global.
+Override a sound's playback type. This takes effect immediately and can be set before a default or animation sound is loaded; the override is retained when XRSound reloads its file. For a client-loaded sound ID, each later load_wav call with that same ID clears the override, even when it uses the same filename. Module proxies store the type, but module sounds always play as Global.
 @function set_playbacktype
 @tparam number soundID
 @tparam number playbackType See @{types.PlaybackType|PlaybackType}.
@@ -804,7 +808,7 @@ int Interpreter::xrsound_get_duration(lua_State *L)
 }
 
 /***
-Set a setting on this proxy without changing configuration defaults or another proxy's value. Strings select the string overload; booleans become 0 or 1 and numbers select the numeric overload. Getters return boolean settings as numbers.
+Set a setting for this vessel or module without changing configuration defaults or another engine's value. Strings select the string overload; booleans become 0 or 1 and numbers select the numeric overload. Getters return boolean settings as numbers (0 or 1).
 @function set_setting
 @tparam number setting See @{types.Setting|Setting}.
 @param value Number or boolean for numeric settings; string for string settings.
@@ -850,10 +854,17 @@ static void xrsound_push_setting(lua_State *L, XRSound *snd, XRSound::Setting se
 }
 
 /***
-Read a setting from this proxy. Numeric and boolean settings return numbers (booleans are 0 or 1); string settings return strings. This reads the active value, not its configured default.
+Read a setting for this vessel or module. Numeric and boolean settings return numbers (booleans are 0 or 1); string settings return strings. Since Lua treats 0 as true, use `value == 1` to test whether a boolean setting is enabled. Check for nil first when you need to distinguish an unavailable value. This reads the active value, not its configured default.
 @function get_setting
 @tparam number setting See @{types.Setting|Setting}.
 @treturn number|string|nil Value, or nil if unsupported or XRSound 4.1 is unavailable.
+@usage
+local value = sound:get_setting(Setting.SilenceOfSpace)
+if value == nil then
+	-- The setting could not be read.
+elseif value == 1 then
+	-- SilenceOfSpace is enabled.
+end
 */
 int Interpreter::xrsound_get_setting(lua_State *L)
 {
@@ -890,7 +901,7 @@ int Interpreter::xrsound_get_defaultvolume(lua_State *L)
 }
 
 /***
-Read a configured starting setting. Numeric and boolean settings return numbers (booleans are 0 or 1); string settings return strings. This value is read-only and does not change when the active setting changes.
+Read a configured starting setting. Numeric and boolean settings return numbers (booleans are 0 or 1); string settings return strings. Since Lua treats 0 as true, use `value == 1` to test whether a boolean setting is enabled. Check for nil first when you need to distinguish an unavailable value. This value is read-only and does not change when the active setting changes.
 @function get_defaultsetting
 @tparam number setting See @{types.Setting|Setting}.
 @treturn number|string|nil Configured value, or nil if unsupported or XRSound 4.1 is unavailable.
