@@ -1,14 +1,14 @@
 ![OrbiterXR logo](./Src/Orbiter/Bitmaps/bannerxr.png)
 
-# OrbiterXR 2027
+# OrbiterXR
 
-OrbiterXR 2027 is a 64-bit-only fork of [Orbiter Space Flight Simulator](https://github.com/orbitersim/orbiter). It builds on Orbiter 2024 and the work of Dr. Martin Schweiger and the Orbiter community. **Oleg V. Kozlyuk** ([@DarkWanderer](https://github.com/DarkWanderer)) and **Douglas Beachy** ([@dbeachy1](https://github.com/dbeachy1)) maintain the fork.
+OrbiterXR is a 64-bit-only fork of [Orbiter Space Flight Simulator](https://github.com/orbitersim/orbiter). It builds on Orbiter 2024 and the work of Dr. Martin Schweiger and the Orbiter community. **Oleg V. Kozlyuk** ([@DarkWanderer](https://github.com/DarkWanderer)) and **Douglas Beachy** ([@dbeachy1](https://github.com/dbeachy1)) maintain the fork.
 
 Orbiter is a free spaceflight simulator based on Newtonian mechanics. Its playground is our solar system, and you choose what to fly and where to go. Take a historic spacecraft into Earth orbit, rendezvous with a space station, or plan a flight to another planet. Getting off the ground is the easy part. Getting where you meant to go takes practice.
 
 ## Installation
 
-OrbiterXR 2027 requires 64-bit Windows and an x64 processor.
+The first release, **OrbiterXR 2027**, requires 64-bit Windows and an x64 processor.
 
 1. Download the Windows simulator ZIP from [OrbiterXR Releases](https://github.com/OrbiterXR/orbiter-xr/releases) and extract it to a writable folder such as `C:\OrbiterXR`.
 2. Install the [standard planetary textures](https://downloads.alteaaerospace.com/Orbiter-standard-textures.zip). Extract the ZIP into the folder containing `Orbiter.exe` so its `Textures` folder merges with the existing one.
