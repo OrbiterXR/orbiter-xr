@@ -36,6 +36,8 @@ jobs:
 
     env:
       DXSDK_DIR: "${{ github.workspace }}\\DXSDK"
+      # Keeps release and debug artifacts apart when both build in one run
+      CONFIG_SUFFIX: ${{ inputs.configuration == 'debug' && '-debug' || '' }}
       SCCACHE_GHA_ENABLED: "true"
 
     steps:
@@ -175,13 +177,13 @@ jobs:
       if: inputs.upload
       working-directory: ${{ github.workspace }}/out/install/Orbiter
       shell: cmd
-      run: '7z a "${{ github.workspace }}/out/OrbiterXR.zip" .'
+      run: '7z a "${{ github.workspace }}/out/OrbiterXR-x64${{ env.CONFIG_SUFFIX }}.zip" .'
 
     - name: Upload exports
       if: inputs.upload
       uses: actions/upload-artifact@v7
       with:
-        name: exports-x64
+        name: exports-x64${{ env.CONFIG_SUFFIX }}
         path: ${{ github.workspace }}/exports.txt
         retention-days: 14
 
@@ -189,7 +191,6 @@ jobs:
       uses: actions/upload-artifact@v7
       if: inputs.upload
       with:
-        name: OrbiterXR-x64
-        # A file, directory or wildcard pattern that describes what to upload
-        path: ${{ github.workspace }}/out/OrbiterXR.zip
+        name: OrbiterXR-x64${{ env.CONFIG_SUFFIX }}
+        path: ${{ github.workspace }}/out/OrbiterXR-x64${{ env.CONFIG_SUFFIX }}.zip
         retention-days: 14
