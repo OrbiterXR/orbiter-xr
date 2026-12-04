@@ -19,6 +19,7 @@ ctest --preset windows-x64-debug
 
 ## Conventions
 
+- Prefix documentation commit and pull request titles with `[DOCS]`, followed by a space and a short summary.
 - Follow `.editorconfig`: tabs in C/C++, two spaces in CMake.
 - Asset folders (`Config`, `Meshes`, `Textures`, `Scenarios`, `Flights`, `Kernels`, `GravityModels`, `BinAssets`) are copied verbatim into the build tree; edit the source copy, never `out/`.
 - Licenses differ by folder: MIT by default, LGPL-3.0 in `OVP/D3D9Client`.

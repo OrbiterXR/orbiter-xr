@@ -90,7 +90,7 @@ const char *ModuleXRSoundEngine::GetDefaultSoundGroupFolder(const XRSound::Defau
 
 // Update the playback state & volume of a single sound based.  Unlike vessel-played sounds, all module sounds play as "global"
 // sounds, and are not affected by any vessel's camera distance or atmosphere around it.
-void ModuleXRSoundEngine::UpdateSoundState(WavContext &context)
+void ModuleXRSoundEngine::UpdateSoundState(WavContext &context, const bool bExplicitPlay)
 {
     // NOTE: If you update this method, check/update the same method in VesselXRSoundEngine as well.
 
@@ -104,7 +104,7 @@ void ModuleXRSoundEngine::UpdateSoundState(WavContext &context)
         if (!pISound->isFinished())
         {
             // update the state for this sound
-            ApplyFinalVolume(context, pISound, false);
+            ApplyFinalVolume(context, pISound, false, bExplicitPlay);
             pISound->setIsLooped(context.bLoop);
 
             // Preserve the simulation pause on existing sounds.
