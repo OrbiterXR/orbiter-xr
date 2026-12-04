@@ -4,6 +4,7 @@
 // Microsoft Visual C++ generated resource script.
 //
 #include "resource.h"
+#include "ReleaseVersion.h"
 
 #define APSTUDIO_READONLY_SYMBOLS
 /////////////////////////////////////////////////////////////////////////////
@@ -411,7 +412,7 @@ END
 IDD_MAIN DIALOGEX 0, 0, LAUNCHPAD_WIN_WIDTH, 333
 STYLE DS_SETFONT | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_POPUP | WS_CLIPSIBLINGS | WS_CLIPCHILDREN | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME
 EXSTYLE WS_EX_APPWINDOW
-CAPTION "OpenOrbiter Launchpad"
+CAPTION "OrbiterXR Launchpad"
 FONT 8, "MS Shell Dlg", 400, 0, 0x0
 BEGIN
     DEFPUSHBUTTON   "&Launch Orbiter",IDLAUNCH,69,309,122,18,BS_MULTILINE
@@ -523,12 +524,12 @@ BEGIN
     GROUPBOX        "Installed components", IDC_ABT_GRP_COMPONENT,4,63,269,50
     LISTBOX         IDC_ABT_LBOX_COMPONENT,17,75,243,40, LBS_NOTIFY | WS_BORDER | WS_VSCROLL
     GROUPBOX        "On the web", IDC_ABT_GRP_WEB, 4, 122, 269, 43
-    LTEXT           "Orbiter home:\nOrbiter web forum:\nYoutube channel:",IDC_ABT_TXT_WEB,17,134,63,28,0,WS_EX_TRANSPARENT
+    LTEXT           "OrbiterXR home:\nOrbiter web forum:\nYoutube channel:",IDC_ABT_TXT_WEB,17,134,63,28,0,WS_EX_TRANSPARENT
     LTEXT           "",IDC_ABT_TXT_WEBADDR,94,134,158,28
     LTEXT           "Orbiter is published under the MIT License.\r\nDetails can be found under 'License' below.", IDC_ABT_TXT_LICENSE, 11, 177, 254, 28
     PUSHBUTTON      "License",IDC_ABT_DISCLAIM,94,210,88,14
     PUSHBUTTON      "Credits and Contributions",IDC_ABT_CREDIT,184,210,88,14
-    PUSHBUTTON      "Orbiter Homepage", IDC_ABT_WEB, 4, 210, 88, 14
+    PUSHBUTTON      "OrbiterXR Homepage", IDC_ABT_WEB, 4, 210, 88, 14
 END
 
 IDD_MSG DIALOGEX 0, 0, 243, 212
@@ -1242,7 +1243,7 @@ END
 
 IDD_SERVER DIALOGEX 0, 0, 157, 183
 STYLE DS_SETFONT | DS_MODALFRAME | WS_MINIMIZEBOX | WS_POPUP | WS_VISIBLE | WS_CAPTION | WS_SYSMENU
-CAPTION "Orbiter 2016 NG"
+CAPTION ORBITER_DISPLAY_NAME
 FONT 8, "MS Shell Dlg", 0, 0, 0x0
 BEGIN
     DEFPUSHBUTTON   "Terminate Session",IDOK,75,162,75,14
