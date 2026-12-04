@@ -10,7 +10,7 @@ If you don't already have it installed, you'll also need the [DirectX SDK (June 
 
 Having [Git for Windows](https://git-scm.com/install/windows) is recommended but not required, as you can just download the repository as a .zip file.
 
-If you want to build the Orbiter documentation, you need LaTeX. Multiple LaTeX distributions for Windows are available, such as [MiKTeX](https://miktex.org/download).
+If you want to build the Orbiter documentation, you need LaTeX. Multiple LaTeX distributions for Windows are available, such as [MiKTeX](https://miktex.org/download). The XRSound User Manual also needs [pandoc](https://pandoc.org/installing.html).
 
 To build the code-level documentation, you need [Doxygen](https://www.doxygen.nl/index.html).
 

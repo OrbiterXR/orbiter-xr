@@ -15,12 +15,6 @@ add_custom_command(
 	DEPENDS ${assets_src}
 )
 add_custom_command(
-	OUTPUT "${ORBITER_BINARY_ROOT_DIR}/Doc/XRSound User Manual.pdf"
-	COMMAND ${CMAKE_COMMAND} -E make_directory ${ORBITER_BINARY_ROOT_DIR}/Doc
-	COMMAND ${CMAKE_COMMAND} -E copy "${ASSET_DIR}/Doc/XRSound User Manual.pdf" ${ORBITER_BINARY_ROOT_DIR}/Doc/
-	DEPENDS "${ASSET_DIR}/Doc/XRSound User Manual.pdf"
-)
-add_custom_command(
 	OUTPUT ${ORBITER_BINARY_SDK_DIR}/XRSound/XRSound.h
 	COMMAND ${CMAKE_COMMAND} -E make_directory ${ORBITER_BINARY_SDK_DIR}/XRSound
 	COMMAND ${CMAKE_COMMAND} -E copy ${SOLUTION_DIR}/XRSound.h ${ORBITER_BINARY_SDK_DIR}/XRSound/
@@ -31,7 +25,6 @@ add_directory_copy(${ASSET_DIR}/XRSound/Default ${ORBITER_BINARY_ROOT_DIR}/XRSou
 add_custom_target(XRSound_assets ALL
 	DEPENDS
 		${assets_tgt}
-		"${ORBITER_BINARY_ROOT_DIR}/Doc/XRSound User Manual.pdf"
 		${ORBITER_BINARY_SDK_DIR}/XRSound/XRSound.h
 )
 
@@ -46,9 +39,10 @@ install(DIRECTORY ${ORBITER_BINARY_SDK_DIR}/XRSound
 install(DIRECTORY ${ORBITER_BINARY_ROOT_DIR}/XRSound/Default
 	DESTINATION ${ORBITER_INSTALL_ROOT_DIR}/XRSound
 )
-install(FILES "${ORBITER_BINARY_ROOT_DIR}/Doc/XRSound User Manual.pdf"
-	DESTINATION ${ORBITER_INSTALL_DOC_DIR}/
-)
 
 add_subdirectory(src)
 add_subdirectory(tests)
+
+if(ORBITER_MAKE_DOC)
+	add_subdirectory(doc)
+endif()
