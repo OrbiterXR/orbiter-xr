@@ -111,6 +111,14 @@ CelestialBody *PlanetarySystem::GetGravObj (const char *name, bool ignorecase) c
 	return 0;
 }
 
+const CelestialBody *PlanetarySystem::FindCelestialBody (OBJHANDLE handle) const
+{
+	if (!handle) return nullptr;
+	for (const auto *body : celestials)
+		if (body == handle) return body;
+	return nullptr;
+}
+
 Planet *PlanetarySystem::GetPlanet (const char *name, bool ignorecase)
 {
 	for (size_t i = 0; i < planets.size(); i++)
