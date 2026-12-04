@@ -567,6 +567,22 @@ bool XRSoundConfigFileParser::AddOrUpdateAnimationState(const int animationID, c
         // playback type is valid!
         pAnimationSounds->SetPlaybackType(type);
     }
+    else if (_stricmp(pName, "Volume") == 0)
+    {
+        float volume = XRSoundConfigFileParser::ANIMATION_VOLUME_DEFAULT;
+        // A failed conversion or an unordered value (NaN) must reset even an earlier valid Volume entry.
+        if ((sscanf(pValue, "%f", &volume) < 1) ||
+            !((volume >= ANIMATION_VOLUME_MIN) && (volume <= ANIMATION_VOLUME_MAX)))
+        {
+            WriteLog(XRSOUND_FORMAT("ERROR: Invalid Volume '%s' for animation ID %d. Volume must be from %.1f to %.1f; using %.1f.",
+                pValue, animationID, ANIMATION_VOLUME_MIN, ANIMATION_VOLUME_MAX, ANIMATION_VOLUME_DEFAULT).c_str());
+            pAnimationSounds->SetVolume(ANIMATION_VOLUME_DEFAULT);
+            return false;
+        }
+
+        pAnimationSounds->SetVolume(volume);
+        WriteLog(XRSOUND_FORMAT("XRSoundConfigFileParser: animation ID %d volume = %.3f", animationID, volume).c_str());
+    }
     else if (_stricmp(pName, "IsLandingGear") == 0)
     { 
         bool bIsLandingGear = false;
@@ -646,7 +662,7 @@ std::vector<const AnimationSounds *> XRSoundConfigFileParser::GetAllAnimationSou
 // Constructor
 AnimationSounds::AnimationSounds(const int animationID) :
     m_animationID(animationID), m_playbackType(XRSound::PlaybackType::BothViewClose),
-    m_openCloseSoundID(-1), m_movingSoundID(-1)
+    m_volume(XRSoundConfigFileParser::ANIMATION_VOLUME_DEFAULT), m_openCloseSoundID(-1), m_movingSoundID(-1)
 {
 }
 

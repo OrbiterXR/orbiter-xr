@@ -42,6 +42,10 @@ public:
     void SetPlaybackType(XRSound::PlaybackType playbackType) { m_playbackType = playbackType; }
     XRSound::PlaybackType GetPlaybackType() const { return m_playbackType; }
 
+    // Scales automatic animation volume; the per-sound item level is applied after this.
+    void SetVolume(float volume) { m_volume = volume; }
+    float GetVolume() const { return m_volume; }
+
     void SetOpenCloseSoundID(int soundID) { m_openCloseSoundID = soundID; }
     int GetOpenCloseSoundID() const { return m_openCloseSoundID; }
 
@@ -56,6 +60,7 @@ public:
 protected:
     int m_animationID;
     XRSound::PlaybackType m_playbackType;
+    float m_volume;
     int m_openCloseSoundID;
     int m_movingSoundID;
     HASHMAP_ANIMATIONSTATE_WAVFILEPATH m_soundStateWavFileMap;
@@ -142,6 +147,11 @@ public:
     static constexpr double ATC_DELAY_PLANET_MULTIPLIER_MIN = 1;
     static constexpr double ATC_DELAY_PLANET_MULTIPLIER_MAX = 100;
     static constexpr double ATC_DELAY_PLANET_MULTIPLIER_DEFAULT = 5;
+
+    // [animation_#]
+    static constexpr float ANIMATION_VOLUME_MIN = 0.0f;
+    static constexpr float ANIMATION_VOLUME_MAX = 1.0f;
+    static constexpr float ANIMATION_VOLUME_DEFAULT = 1.0f;
 
     // ---------------------------------------------------------------------------------------------------------------------------
     // state data read from the config file
