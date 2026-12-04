@@ -54,6 +54,17 @@ DLLCLBK XRSoundEngine *GetModuleXRSoundEngineInstance(const char *pUniqueModuleN
     return XRSoundDLL::GetXRSoundEngineInstance(pUniqueModuleName);
 }
 
+// Optional export used by the static library so older engine vtables remain unchanged.
+DLLCLBK bool GetXRSoundEffectiveVolume(XRSoundEngine *pEngine, const int soundID, float *pVolume)
+{
+    if (!pEngine || !pVolume)
+        return false;
+
+    return pEngine->GetEffectiveVolume(soundID, *pVolume);
+}
+static_assert(std::is_same<decltype(&GetXRSoundEffectiveVolume), GetXRSoundEffectiveVolumeFuncPtr>::value,
+    "The optional export signature must match the type used by XRSound.lib");
+
 // This is the single entry point for acquiring an XRSoundEngine instance for a given *vessel*.
 // It returns the existing XRSoundEngine instance for the supplied vessel if one already exists, otherwise it creates 
 // a new XREngine instance and returns that *if* the vessel should have any default sounds *or* it was invoked via a vessel's custom code. 

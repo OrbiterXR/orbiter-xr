@@ -285,6 +285,8 @@ public:
 
     // Added in XRSound 4.1 (non-virtual unless noted; these are never called by XRSound.lib)
 
+    // Returns the cached gain for soundID without changing playback; leaves volume unchanged on failure.
+    bool GetEffectiveVolume(const int soundID, float &volume);
     // Maps built-in and animation IDs to their category; other IDs are Custom.
     XRSound::VolumeType CategoryForSoundID(const int soundID) const;
 
@@ -301,15 +303,15 @@ public:
     // Returns the effective type, using this engine's override for the shared music slot.
     XRSound::PlaybackType EffectivePlaybackTypeFor(const WavContext &context) const;
 
-    // Applies the final level and logs starts plus explicit runtime changes when verbose logging is enabled. Per-frame fades are not logged.
-    void ApplyFinalVolume(const WavContext &context, ISound *pISound, const bool bLogChange);
+    // Applies the final level, tracks shared music ownership, and logs starts plus explicit runtime changes when verbose logging is enabled. Per-frame fades are not logged.
+    void ApplyFinalVolume(const WavContext &context, ISound *pISound, const bool bLogChange, const bool bExplicitPlay = false);
 
     // Reapplies the final level to an active sound without changing its other playback state.
     void ReapplyVolume(WavContext &context);
 
     void ReapplyAllVolumes();
 
-    // Applies the current focus vessel's levels to the shared music slot; logs a handoff when focus changes.
+    // Reapplies the current focus vessel's levels to the shared music slot.
     void ReapplyMusicVolume(const bool bLogChange);
 
     // Returns true if this engine is the one that plays the shared (global) music slot right now: a vessel engine whose vessel has focus.  Module engines never play music.
@@ -349,7 +351,7 @@ protected:
     // Protected abstract methods -- these are not exposed via the XRSoundEngine interface.
     //=====================================================================================
     virtual void FreeResources() = 0;  // NOTE: *always* use this method to release XRSoundEngine resources before deleting it; invoked from our static DestroyInstance method.
-    virtual void UpdateSoundState(WavContext &context) = 0;
+    virtual void UpdateSoundState(WavContext &context, const bool bExplicitPlay = false) = 0;
 
     WavContext *FindWavContext(const int soundID);
     static bool StopWavImpl(WavContext *pContext, XRSoundEngine *pEngine);
@@ -390,7 +392,7 @@ protected:
 
 private:
     static WavContext *s_pMusicFolderWavContext;  // our special, global MusicFolder sound
-    static const XRSoundEngine *s_pMusicVolumeEngine;   // the engine that applied the music slot's volume last (see ReapplyMusicVolume); only compared, never dereferenced
+    static const XRSoundEngine *s_pMusicVolumeEngine;   // the engine that applied the music slot's volume last (see ApplyFinalVolume); only compared, never dereferenced
     static std::string s_csVersion;
     std::string m_lastLogLine;  // last log message written to XRSound.log
     double m_nextDuplicateLogLineSimt;

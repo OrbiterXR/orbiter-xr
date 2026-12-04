@@ -152,7 +152,7 @@ public:
 
 protected:
     virtual void FreeResources() override;
-    virtual void UpdateSoundState(WavContext &context) override;
+    virtual void UpdateSoundState(WavContext &context, const bool bExplicitPlay = false) override;
 
     void UpdateAllSoundStates();   // invoked every frame from clbkPreStep
 

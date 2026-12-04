@@ -360,6 +360,7 @@ public:
     // Returns false for an out-of-range level or an unknown sound ID.
     virtual bool SetVolume(const int soundID, const float volume) = 0;
 
+    // For the level after item, category, Main, and playback fades have been applied, see GetEffectiveVolume(soundID, volume).
     // Reads a client sound's stored volume or a built-in sound's item level before mixing and fades. A client sound's stored value can exceed 1.0 if set through PlayWav for compatibility with existing clients.
     // SetVolume(soundID, volume) accepts only values from 0 to 1.0.
     // Returns false and leaves volume unchanged if soundID is unavailable.
@@ -448,6 +449,13 @@ public:
     // ---------------------------------------------------------------------------------------------------------------------------
 
     virtual ~XRSound() { };
+
+    // Reads the last gain applied by XRSound to a playing or paused sound.
+    //   soundID: ID of a loaded sound, including default sounds and the current MusicFolder track
+    //   volume: receives the applied linear gain after XRSound levels and fades; this may exceed 1.0 when PlayWav was called with a volume above 1.0
+    // For MusicFolder, this works only for the focused vessel that owns the current track.
+    // Returns true when a gain is available; otherwise false for an inactive sound or unsupported DLL, leaving volume unchanged.
+    virtual bool GetEffectiveVolume(const int soundID, float &volume) const = 0;
 
 protected:
     // this has protected access to prevent incorrect instantiation by vessel code: always use the static XRSound::CreateInstance method to create an instance of XRSound

@@ -13,8 +13,8 @@ local function check(condition, message)
 	error(message)
 end
 
-local function almost_equal(actual, expected)
-	return math.abs(actual - expected) <= 0.000001
+local function almost_equal(actual, expected, tolerance)
+	return math.abs(actual - expected) <= (tolerance or 0.000001)
 end
 
 local function run_test()
@@ -84,7 +84,12 @@ local function run_test()
 	check(almost_equal(sound:get_soundvolume(soundID), 0.2), "explicit PlayWav volume becomes the stored value")
 	check(sound:play_wav(soundID), "omitted PlayWav volume uses the stored value")
 	check(almost_equal(sound:get_soundvolume(soundID), 0.2), "omitted PlayWav volume preserves stored readback")
+	local effective = sound:get_effectivevolume(soundID)
+	local customLevel = sound:get_volume(VolumeType.Custom)
+	local mainLevel = sound:get_volume(VolumeType.Main)
+	check(type(effective) == "number" and almost_equal(effective, 0.2 * customLevel * mainLevel, 0.001), "get_effectivevolume includes Custom and Main levels")
 	sound:stop_wav(soundID)
+	check(sound:get_effectivevolume(soundID) == nil, "get_effectivevolume returns nil for a stopped sound")
 
 	check(sound:load_wav(soundID + 1, soundFile, 99) == false, "load_wav rejects an invalid playback type value")
 	check(sound:load_wav(soundID + 1.5, soundFile, PlaybackType.Global) == false, "load_wav rejects a fractional sound ID value")

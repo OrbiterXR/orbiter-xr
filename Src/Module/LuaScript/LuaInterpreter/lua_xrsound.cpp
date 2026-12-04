@@ -50,6 +50,7 @@ void Interpreter::LoadXRSoundAPI ()
 		{"set_playbacktype", xrsound_set_playbacktype},
 		{"get_playbacktype", xrsound_get_playbacktype},
 		{"get_duration", xrsound_get_duration},
+		{"get_effectivevolume", xrsound_get_effectivevolume},
 		{"set_setting", xrsound_set_setting},
 		{"get_setting", xrsound_get_setting},
 		{"get_defaultvolume", xrsound_get_defaultvolume},
@@ -734,6 +735,29 @@ int Interpreter::xrsound_get_soundvolume(lua_State *L)
 	float value;
 	if (snd->GetVolume(ID, value))
 		lua_pushnumber(L, value);
+	else
+		lua_pushnil(L);
+	return 1;
+}
+
+/***
+Read the final gain last applied by XRSound to a playing or paused sound, including playback level, runtime levels, and playback fades.
+@function get_effectivevolume
+@tparam number soundID
+@treturn number|nil Applied linear gain, or nil if the sound is inactive, unsupported, or the loaded DLL does not export this API.
+*/
+int Interpreter::xrsound_get_effectivevolume(lua_State *L)
+{
+	XRSound *snd = lua_toxrsound(L, 1);
+	int ID;
+	if (!xrsound_get_integer(L, 2, ID)) {
+		lua_pushnil(L);
+		return 1;
+	}
+
+	float volume;
+	if (snd->GetEffectiveVolume(ID, volume))
+		lua_pushnumber(L, volume);
 	else
 		lua_pushnil(L);
 	return 1;

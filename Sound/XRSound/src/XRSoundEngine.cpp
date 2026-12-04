@@ -420,7 +420,7 @@ bool XRSoundEngine::PlayWav(const int soundID, const bool bLoop, const float vol
             return false;
         }
         ApplyPendingStartValues(*pContext); // apply (and clear) any pan, speed, and position that were set before this start; the sound is still paused here, so it starts at those values
-        UpdateSoundState(*pContext);        // update volume immediately and unpause it w/o waiting for the next timestep
+        UpdateSoundState(*pContext, true);        // update volume immediately and unpause it w/o waiting for the next timestep
         if (oapiGetPause() && pContext->pISound)
         {
             // New sounds such as switch clicks may start during a simulation pause.
@@ -439,7 +439,7 @@ bool XRSoundEngine::PlayWav(const int soundID, const bool bLoop, const float vol
 
         // Apply the new volume, loop, and un-paused state now instead of waiting for the next update because modules have no periodic update.
         // The sim-pause rule in UpdateSoundState keeps a sound paused by a sim pause paused until the sim resumes.
-        UpdateSoundState(*pContext);
+        UpdateSoundState(*pContext, true);
     }
 
     // Note: the sound will be have its bLoop & volumed adjusted for distance each frame, be freed, etc. by UpdateStateOfAllSounds in the next clbkPreStep.
@@ -914,18 +914,24 @@ void XRSoundEngine::ReapplyMusicVolume(const bool bLogChange)
     ISound *pISound = GetActiveISound(*s_pMusicFolderWavContext);
     if (pISound)
     {
-        const bool bHandover = (s_pMusicVolumeEngine != this);
-        s_pMusicVolumeEngine = this;
-        ApplyFinalVolume(*s_pMusicFolderWavContext, pISound, bLogChange || bHandover);
+        ApplyFinalVolume(*s_pMusicFolderWavContext, pISound, bLogChange);
     }
 }
 
 // Applies the final gain and logs a start or a requested, material change.
-void XRSoundEngine::ApplyFinalVolume(const WavContext &context, ISound *pISound, const bool bLogChange)
+void XRSoundEngine::ApplyFinalVolume(const WavContext &context, ISound *pISound, const bool bLogChange, const bool bExplicitPlay)
 {
+    const bool bOwnsMusicSlot = IsMusicSlotContext(context) && PlaysMusicSlot();
+    const bool bMusicHandover = bOwnsMusicSlot && (s_pMusicVolumeEngine != this);
+    if (bMusicHandover && !bExplicitPlay && !GetDefaultSoundGroupFolder(XRSound::MusicFolder))
+        return;  // A folderless focus vessel can pause a track without applying its own levels to it.
+
     const float volume = ComputeFinalVolume(context);
     const bool bStarting = !pISound->hasVolume();
-    if (pISound->setVolume(volume) && (bStarting || bLogChange))
+    if (bOwnsMusicSlot)
+        s_pMusicVolumeEngine = this;
+
+    if (pISound->setVolume(volume) && (bStarting || bLogChange || bMusicHandover))
         VERBOSE_LOG(this, "XRSoundEngine::ApplyFinalVolume: volume = %.4f for %s", volume, context.ToStr(false).c_str());
 }
 
@@ -1226,3 +1232,31 @@ bool XRSoundEngine::GetSoundDuration(const int soundID, unsigned int &durationMi
     return true;
 }
 
+// Return an active sound's cached gain without changing playback state.
+bool XRSoundEngine::GetEffectiveVolume(const int soundID, float &volume)
+{
+    if (!IsSoundEngineInitialized())
+        return false;
+
+    WavContext *pContext = nullptr;
+    if (soundID == XRSound::MusicFolder)
+    {
+        if (!PlaysMusicSlot() || (s_pMusicVolumeEngine != this))
+            return false;
+        pContext = s_pMusicFolderWavContext;
+    }
+    else
+    {
+        pContext = FindWavContext(soundID);
+    }
+
+    if (!pContext)
+        return false;
+
+    ISound *pISound = GetActiveISound(*pContext);
+    if (!pISound || (pISound->m_state == ISound::State::STOPPED) || !pISound->hasVolume())
+        return false;
+
+    volume = pISound->m_volume;
+    return true;
+}
