@@ -482,7 +482,7 @@ TEST_CASE("FormatString formats printf-style into a string sized to fit", "[xrso
     }
 }
 
-TEST_CASE("A sound file path far longer than 256 characters is logged complete", "[xrsound][config][animation][formatstring]")
+TEST_CASE("Long log prefixes and sound file paths are logged in full", "[xrsound][config][animation][formatstring]")
 {
     TempConfigFolder folder;
     folder.Write(GLOBAL_CFG, "[SYSTEM]\nMasterVolume = 1.0\n");
@@ -491,10 +491,15 @@ TEST_CASE("A sound file path far longer than 256 characters is logged complete",
 
     XRSoundConfigFileParser parser(GLOBAL_CFG);
     CHECK(parser.ParseFile(GLOBAL_CFG));
+    const std::string longPrefix = "vessel-" + std::string(300, 'p') + "-end";
+    parser.SetLogPrefix(longPrefix.c_str());
     CHECK_FALSE(parser.ParseFile(OVERRIDE_CFG));
+
     const std::string log = folder.ReadLog();
-    CHECK(log.find("ERROR: Sound file does not exist or is not readable: '" + longPath + "' (remember that sound paths are relative to $ORBITER_ROOT)") != std::string::npos);
-    CHECK(log.find("Line='Opening = " + longPath + "'.  Check the above log message for details.") != std::string::npos);
+    const std::string expectedError = " - [" + longPrefix + "] ERROR: Sound file does not exist or is not readable: '"
+        + longPath + "' (remember that sound paths are relative to $ORBITER_ROOT)\r\n";
+    CHECK(log.find(expectedError) != std::string::npos);
+    CHECK(log.find("Line='Opening = " + longPath + "'.  Check the above log message for details.\r\n") != std::string::npos);
 }
 // Regression coverage for upstream long-line parser bounds.
 class TestParser : public ConfigFileParser
