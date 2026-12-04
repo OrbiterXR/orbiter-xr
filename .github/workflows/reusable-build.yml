@@ -18,6 +18,10 @@ on:
         description: Build documentation?
         type: boolean
         default: false
+      version:
+        description: Release version, MAJOR.MINOR.PATCH[-prerelease]; empty for a development build
+        type: string
+        default: ''
 
 run-name: Build x64 on ${{ inputs.os }}
 
@@ -124,7 +128,10 @@ jobs:
 
     # sccache cannot cache /Zi compiles (shared PDB), so Debug objects embed debug info (/Z7) instead
     - name: Configure
+      env:
+        ORBITER_VERSION: ${{ inputs.version }}
       run: cmake . --preset windows-x64-${{ inputs.configuration }}
+        "-DORBITER_VERSION=$env:ORBITER_VERSION"
         -DORBITER_MAKE_DOC=${{ inputs.docs && 'ON' || 'OFF' }}
         -DDXSDK_DIR:PATH="${{ github.workspace }}\\DXSDK"
         -DCMAKE_C_COMPILER_LAUNCHER=sccache

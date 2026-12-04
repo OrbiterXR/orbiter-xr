@@ -4,7 +4,7 @@
 // Microsoft Visual C++ generated resource script.
 //
 #include "resource.h"
-#include "ReleaseVersion.h"
+#include "about.hpp"
 
 #define APSTUDIO_READONLY_SYMBOLS
 /////////////////////////////////////////////////////////////////////////////

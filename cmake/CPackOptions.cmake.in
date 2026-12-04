@@ -7,5 +7,9 @@ elseif("${CPACK_GENERATOR}" STREQUAL "WIX")
 
 	set(CPACK_INCLUDE_TOPLEVEL_DIRECTORY OFF)
 	set(CPACK_ERROR_ON_ABSOLUTE_INSTALL_DESTINATION OFF)
+	# MSI ProductVersion cannot hold a release version such as 2027.1.0-beta1
+	if(NOT "@ORBITER_MSI_VERSION@" STREQUAL "")
+		set(CPACK_PACKAGE_VERSION "@ORBITER_MSI_VERSION@")
+	endif()
 
 endif()

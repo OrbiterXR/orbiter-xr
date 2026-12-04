@@ -3,7 +3,7 @@
 
 #include "CoreVersion.h"
 #include "CoreVersion.generated.h"
-#include "ReleaseVersion.h"
+#include "about.hpp"
 
 const char* orbiter::CoreDisplayName()
 {

@@ -32,6 +32,11 @@ set(CMAKE_MODULE_PATH
 	${CMAKE_MODULE_PATH}
 )
 
+set(ORBITER_VERSION "" CACHE STRING
+  "Release version, MAJOR.MINOR.PATCH[-prerelease] (e.g. 2027.1.0-beta1); leave empty for a development build")
+include(OrbiterVersion)
+orbiter_resolve_version("${ORBITER_VERSION}")
+
 if(MSVC AND NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
 	set(BUILD64 0)
 	set(ARCH "x86")
@@ -317,10 +322,14 @@ endif()
 # =============================================================================
 # Set up Distribution package options
 
+# @ONLY keeps ${CPACK_GENERATOR} for cpack time, when the file is included once per generator
 configure_file(${CMAKE_SOURCE_DIR}/cmake/CPackOptions.cmake.in
-	${CMAKE_BINARY_DIR}/OrbiterCPackOptions.cmake)
+	${CMAKE_BINARY_DIR}/OrbiterCPackOptions.cmake @ONLY)
 
 set(CPACK_GENERATOR "WIX;ZIP")
+if(NOT ORBITER_VERSION STREQUAL "")
+  set(CPACK_PACKAGE_VERSION "${ORBITER_VERSION}")
+endif()
 set(CPACK_PACKAGE_NAME OrbiterXR)
 set(CPACK_PACKAGE_VENDOR OrbiterXR)
 set(CPACK_PACKAGE_DESCRIPTION "OrbiterXR is an open-source spaceflight simulator for Windows PCs.")

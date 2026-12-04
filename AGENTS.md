@@ -16,6 +16,7 @@ ctest --preset windows-x64-debug
 - `out/build/<preset>` is a runnable tree: `Orbiter.exe` plus the asset folders copied in.
 - The D3D9 client needs the legacy DirectX SDK (`DXSDK_Jun10`): set `DXSDK_DIR` or pass `-DDXSDK_DIR=<path>`.
 - Install a release layout with `cmake --install out/build/<preset> --prefix out/install`.
+- Only release builds pass `-DORBITER_VERSION=MAJOR.MINOR.PATCH[-prerelease]` (e.g. `2027.1.0-beta1`); without it the build identifies as `OrbiterXR (development)`.
 
 ## Conventions
 

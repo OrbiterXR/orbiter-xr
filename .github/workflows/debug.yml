@@ -23,6 +23,7 @@ jobs:
       configuration: 'debug'
       upload: true
       docs: false
+      version: ${{ inputs.version }}
 
   package:
     name: Package
