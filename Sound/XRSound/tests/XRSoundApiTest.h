@@ -19,6 +19,7 @@ using SS = XRSound::Setting;
 using PT = XRSound::PlaybackType;
 
 static const char *MODULE_NAME = "XRSoundApiTest";     // also this module's XRSound proxy name, which XRSound.log shows as its log ID
+static const char *TEST_FOCUS_VESSEL_NAME = "GL-01";        // the scenario's focus vessel
 static const char *SECOND_VESSEL_NAME = "GL-02";        // the scenario's second XRSound vessel
 static const char *THIRD_VESSEL_NAME = "GL-03";         // the scenario's third XRSound vessel, which the ATC and gear-up warning checks move around
 static const double THIRD_VESSEL_SITE_LNG = -80.6946;  // where the third vessel lands (degrees): the Shuttle Landing Facility at Cape Canaveral
@@ -43,8 +44,9 @@ bool Near(const double a, const double b, const double tol);
 const char *VolName(const VT t);
 int WavHeaderMillis(const char *path);
 double ReadXRSoundCfgLevel(const char *section, const char *name, const double defaultLevel);
+double EffectiveVolume(XRSound *pSound, const int soundID);
 std::string VolStr(const double v);
-bool LoggedNear(const double logged, const double expected);
+bool VolumeNear(const double actual, const double expected);
 
 static const double NaNd = std::numeric_limits<double>::quiet_NaN();
 static const float NaNf = std::numeric_limits<float>::quiet_NaN();
@@ -52,14 +54,13 @@ static const float NaNf = std::numeric_limits<float>::quiet_NaN();
 static const VT ALL_VOLUME_TYPES[] = { VT::Main, VT::Engines, VT::RCS, VT::Effects, VT::Callouts, VT::CabinAmbience, VT::ATC, VT::Music, VT::Custom };
 
 // ---------------------------------------------------------------------------------------------------------
-// XRSound.log reader for the volume checks
+// XRSound.log reader for log behavior and selected file paths
 // ---------------------------------------------------------------------------------------------------------
 class XRSoundLogReader
 {
 public:
     void SkipToEnd();
     void Read();
-    double LastVolume(const char *logID, const int soundID) const;
     std::string LastStartedFile(const char *logID, const int soundID) const;
     bool AnyLineContains(const std::string &a, const std::string &b) const;
 
@@ -105,7 +106,11 @@ struct Step
 // sound IDs this test loads (any IDs that are not XRSound default sound IDs)
 static const int SND_VOL = 100;         // vessel: per-sound volume and loop position
 static const int SND_PRE = 101;         // vessel: pre-start pan, speed, and position
+static const int SND_PENDING_SEEK_VALID = 102;     // vessel: valid position is applied after the mixer starts
+static const int SND_PENDING_SEEK_PAST_END = 103;  // vessel: past-end position falls back after the mixer applies start values
+static const int SND_VOL_REFERENCE = 104;          // vessel: silent playback clock for the volume no-restart check
 static const int SND_DUR_WAV = 110, SND_DUR_OGG = 111, SND_DUR_MP3 = 112, SND_DUR_FLAC = 113;
+static const int SND_DUR_RETRY = 114;
 static const int SND_PAUSE = 120;       // vessel: simulation pause
 static const int SND_MISSING = 130;     // vessel: a file that does not exist
 static const int SND_MIX = 140;         // both vessels: the volume mix checks
@@ -143,6 +148,7 @@ private:
     VESSEL *m_vessel3 = nullptr;        // the third vessel
     bool m_legacy = false;
     bool m_summaryDone = false;
+    bool m_testScenarioActive = false;
     Stage m_stage = ST_WARMUP;
     ULONGLONG m_tStage = 0;
     XRSoundLogReader m_log;
@@ -154,9 +160,13 @@ private:
     size_t m_stepIndex = 0;
     bool m_stepStarted = false;
     ULONGLONG m_tStep = 0;
+    bool m_pendingSeekSetup = false;
+    ULONGLONG m_tPendingSeek = 0;
+    ULONGLONG m_tDurationRetry = 0;
     // per-sound volume stage
-    ULONGLONG m_tVol1 = 0, m_tVol2 = 0;
     int m_pVol1 = 0, m_pVol2 = 0;
+    int m_pVolReference1 = 0, m_pVolReference2 = 0;
+    int m_volOffsetBefore = 0, m_volDurationMillis = 12000;
     // default sound routing stage
     std::vector<RoutingTarget> m_routing;
     int m_origAttitudeMode = RCS_ROT;
@@ -166,10 +176,15 @@ private:
     bool m_ambientCabinDone = false, m_ambientATCDone = false, m_ambientMusicDone = false, m_ambientAirDone = false;
     // update interval and time acceleration steps
     int m_updatePhase = 0;
-    std::vector<ULONGLONG> m_updateTimes;
+    std::vector<double> m_updateTimes;
+    double m_updatePreviousSimt = -1.0;
+    double m_updateMaxSimStep = 0.0;
     bool m_customPlayed = false;
     bool m_timeAccRaised = false;
     ULONGLONG m_tTimeAcc = 0;
+    HANDLE m_durationRetryLock = INVALID_HANDLE_VALUE;
+    std::string m_durationRetryFile;
+    bool m_durationRetrySetup = false;
     // ATC conditions and gear-up warning steps (the third vessel)
     size_t m_atcCase = 0;
     int m_atcPhase = 0;
@@ -235,12 +250,16 @@ private:
     void FinishVolumeStage(const ULONGLONG now);
 
     void RunPreStart();
+    void StartPendingStartSeekStep(const ULONGLONG now);
+    bool PendingStartSeekTick(const ULONGLONG now);
 
     void RunDuration();
+    void StartDurationRetryStep();
+    bool DurationRetryTick(const ULONGLONG now);
+    void CleanupDurationRetryFile();
 
     double CameraDistance(VESSEL *pVessel) const;
-    static double ExpectedFade(const PT type, const bool silenceOfSpace, const double cameraDistance, const double pressure);
-    double StartedVolume(XRSound *p, const char *logID, const int soundID);
+    double StartedVolume(XRSound *p, const int soundID);
     void CheckFades(XRSound *p, VESSEL *pVessel, const char *situation);
     void RunFadeChecks();
 

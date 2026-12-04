@@ -9,6 +9,10 @@
 
 #include "XRSoundEngine30.h"
 
+class XRSoundEngine;
+
+typedef bool (__cdecl *GetXRSoundEffectiveVolumeFuncPtr)(XRSoundEngine *, int, float *);
+
 // Keep these uniquely named virtuals in order: the static client library resolves them by vtable slot.
 
 class XRSoundEngine41 : public XRSoundEngine30

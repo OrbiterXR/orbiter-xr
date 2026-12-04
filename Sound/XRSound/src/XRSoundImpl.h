@@ -88,4 +88,5 @@ public:
 private:
     HMODULE m_hDLL;
     XRSoundEngine *m_pEngine;   // created by XRSound.dll; this is a BORROWED reference; do not free it from this side!
+    GetXRSoundEffectiveVolumeFuncPtr m_pGetEffectiveVolumeFunc;
 };

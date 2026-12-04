@@ -14,11 +14,13 @@ The DeltaGlider-XR1, XR2 Ravenstar, and XR5 Vanguard can wire their existing con
 
 Each vessel or module has its own levels. The same C++ and Lua controls are available to other add-ons.
 
+For C++ add-ons, check `sound->GetVersion() >= 4.1f` before using API calls introduced in XRSound 4.1.
+
 ### Other additions
 
 - Adjust supported XRSound settings at runtime, query configured defaults, and override a loaded sound's playback type.
-- Check the effective gain after the mix and playback fades, or query the duration of a loaded sound. Set pan, playback speed, or start position before playback begins.
-- Set a separate volume for each animation in the vessel configuration. The Shuttle-A auxiliary thruster pods use a level of 30%.
+- Check the effective gain after the mix and playback fades, or query the duration of a loaded sound. Set pan, playback speed, or start position before playback begins. If a queued start position is beyond the end when XRSound opens the sound, playback starts at the beginning. Seeking past the known end of an active sound returns false and leaves its position intact.
+- Set the `Volume` key in an `[animation_N]` section to scale that animation’s sound. The Shuttle-A auxiliary thruster pods now play a looping hydraulics sound at 30%.
 
 ### Broader XRSound testing
 
@@ -36,7 +38,7 @@ Each vessel or module has its own levels. The same C++ and Lua controls are avai
 - Calling `PlayWav` again on an active module sound applies volume and loop changes immediately. It also resumes an add-on-paused sound when the simulation is running.
 - `PlayWav` treats non-finite volumes and negative values other than `UseStoredVolume` as silence. Volume setters reject invalid levels. After a sound finishes, pan, speed, and position queries return their inactive values.
 - A sound paused by an add-on stays paused when the simulation resumes. Updating an already-playing sound during a simulation pause keeps it paused. Simulation pause and resume skip vessel and module sounds that have already finished.
-- Shared music follows the focused vessel's volume and playback settings, including during a paused focus change. A vessel with no music folder pauses the track, which can resume at the same point on returning. Only the focused vessel can change the shared track's pan, speed, or position. Turning music off affects the calling vessel's setting. Destroying a vessel's sound engine no longer interrupts music for other vessels.
+- Shared music follows the focused vessel's volume and playback settings, including during a paused focus change. A vessel with no music folder pauses the track, which can resume at the same point on returning. Only the focused vessel can change the shared track's pan, speed, or position. MusicFolder enablement is now per vessel: earlier versions treated turning it off as a session-wide mute, while XRSound 4.1 changes only the calling vessel's setting, and another music-enabled vessel may restart the shared track when it takes focus. Destroying a vessel's sound engine no longer interrupts music for other vessels.
 - Audio updates skip deleted vessels until the vessel list refreshes. XRSound frees shared music state at session end and cleans up handlers for default sounds disabled in the config.
 - Earlier XRSound versions used fixed 256-byte buffers for many log messages, which could cut off long sound-file paths or other diagnostic details. XRSound 4.1 formats those messages in buffers sized to fit, so the full message reaches the log. A sound file that fails to load is reported once per session for that error instead of every time playback retries. A module sound-engine creation failure reports the affected module and the actual failure.
 
@@ -52,7 +54,7 @@ For detailed setup and configuration, see the [XRSound User Manual](../Doc/XRSou
 
 Volume levels range from `0.0` (muted) to `1.0` (full). Main starts at `MasterVolume` in the `[SYSTEM]` section of the configuration. ATC starts at `Volume` in the `[ATC]` section. Each vessel or module has its own active levels, and a new session starts from the configured values.
 
-Use `SetVolume(VolumeType, level)` and `GetVolume(VolumeType, level)` for category levels. Use the `SetVolume(soundID, volume)` and `GetVolume(soundID, volume)` overloads for an individual sound. For a sound you loaded, the volume is the stored level used by `PlayWav` when you omit its volume argument. For a built-in sound, it scales the level XRSound calculates for that sound. The sound's own level, its category level, and Main all contribute to the XRSound mix.
+Use `SetVolume(VolumeType, level)` and `GetVolume(VolumeType, level)` for the master level (`Main`) and the eight category levels, `ATC`, `Engines`, `RCS`, `Effects`, `Callouts`, `CabinAmbience`, `Music`, and `Custom`. Use the `SetVolume(soundID, volume)` and `GetVolume(soundID, volume)` overloads for an individual sound. For a sound you loaded, the volume is the stored level used by `PlayWav` when you omit its volume argument. For a built-in sound, it scales the level XRSound calculates for that sound. The sound's own level, its category level, and Main all contribute to the XRSound mix.
 
 ```cpp
 using VolumeType = XRSound::VolumeType;
@@ -62,13 +64,13 @@ sound->SetVolume(VolumeType::ATC, 0.35f);
 sound->SetVolume(soundID, 0.80f);
 ```
 
-Here `sound` is the add-on's XRSound instance and `soundID` identifies a sound it loaded or a built-in sound. The setters return `false` if a value is invalid or the installed XRSound DLL does not support the call. To reset a level, read its configured value with `GetDefaultVolume` and pass that value to `SetVolume`. Runtime changes affect the current instance and leave the configuration files intact.
+Here `sound` is the add-on's XRSound instance and `soundID` identifies a sound it loaded or a built-in sound. The setters return `false` if a value is invalid or the installed XRSound DLL does not support the call. To reset a level, read its configured value with `GetDefaultVolume` and pass that value to `SetVolume`. Proxies attached to the same vessel share these changes for the session. The configuration files retain their stored defaults.
 
 In Lua, use `set_volume` and `get_volume` with `VolumeType.Main` or `VolumeType.ATC`. Use `set_soundvolume` and `get_soundvolume` with a sound ID, and `get_defaultvolume` to read the configured starting level.
 
 ### Checking the volume XRSound actually applied
 
-`GetEffectiveVolume(soundID, volume)` reports the last linear gain applied by XRSound after the sound, category, and Main levels and any playback fades. It includes the effect of focus, view, distance, and pressure when the sound's playback type uses them. A paused sound reports its last gain. A result of `0.0` is a valid gain. The operating system and audio hardware can apply additional volume controls.
+`GetEffectiveVolume(soundID, volume)` reports the last linear gain applied by XRSound after the sound, category, and Main levels and any playback fades. It includes the effect of focus, view, distance, and pressure when the sound's playback type uses them. A paused sound reports its last gain. A result of `0.0` is a valid gain. An explicit playback volume above 1.0 can produce a gain above 1.0. The operating system and audio hardware can apply additional volume controls.
 
 ```cpp
 float appliedGain;
@@ -77,7 +79,7 @@ if (sound->GetEffectiveVolume(soundID, appliedGain)) {
 }
 ```
 
-The C++ call returns `false` and leaves `appliedGain` unchanged when the sound is inactive or the installed XRSound version lacks the query. For the shared music track, call it from the focused vessel that owns the track.
+The C++ call returns `false` and leaves `appliedGain` unchanged when the sound is inactive, before XRSound has applied its first gain, or when the installed DLL lacks the query. For the shared music track, call it from the focused vessel that owns the track.
 
 ```lua
 sound:set_volume(VolumeType.Main, 0.65)

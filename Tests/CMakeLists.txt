@@ -45,8 +45,8 @@ function(add_test_file test_name)
 	set_tests_properties(${test_name} PROPERTIES TIMEOUT 30)
 endfunction()
 
-# Utility function for self-contained tests that only need a few core source
-# files (listed after the test name) and neither the Orbiter library nor Lua
+# Utility function for tests that compile selected core sources (listed after
+# the test name). Add any other libraries or dependencies required by a test.
 function(add_core_test_file test_name)
 	add_executable(${test_name} "${test_name}.cpp" ${ARGN})
 
