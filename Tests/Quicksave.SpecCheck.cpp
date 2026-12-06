@@ -1,4 +1,4 @@
-// Copyright (c) Martin Schweiger
+// Copyright (c) 2026 Douglas Beachy
 // Licensed under the MIT License
 
 #include <filesystem>

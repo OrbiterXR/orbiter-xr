@@ -1,4 +1,4 @@
-// Copyright (c) Martin Schweiger
+// Copyright (c) 2026 Douglas Beachy
 // Licensed under the MIT License
 
 #define ORBITER_MODULE
@@ -73,4 +73,3 @@ DLLCLBK void opcSaveState(FILEHANDLE scenario)
 	char *itemName = item.data();
 	oapiWriteScenario_int(scenario, itemName, requestNumber);
 }
-

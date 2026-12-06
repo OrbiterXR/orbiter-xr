@@ -4,7 +4,7 @@ These fixtures exercise `Orbiter::Quicksave()` through loaded plugin DLLs and in
 
 ## Prepare a Debug test installation
 
-Build the test targets, then copy these files from the build tree into the Debug Orbiter test installation:
+Use a dedicated x64 Debug test installation with the candidate Orbiter executable. Build the test targets and copy these binaries from the build tree to the same relative paths in the test installation.
 
 - `Modules\Plugin\QuicksaveSpecA.dll`
 - `Modules\Plugin\QuicksaveSpecB.dll`
@@ -12,15 +12,18 @@ Build the test targets, then copy these files from the build tree into the Debug
 - `Modules\Plugin\QuicksaveSpecCopy.dll`
 - `Modules\Plugin\QuicksaveSpecSequence.dll`
 - `Quicksave.SpecCheck.exe`
-- `Tests\Fixtures\QuicksaveSpec\Issue36.scn` (stage it to `Scenarios\QuicksaveSpec\Issue36.scn` in the test installation)
 
-Create `Scenarios\QuicksaveSpec` and ensure `Scenarios\Quicksave` exists. Keep both directories empty at the start of each case; `callbacks.csv` is appended to and saved scenarios are never removed by the checker. Start Orbiter with its working directory set to the test installation root, load the listed plugins in the stated order, and open `Scenarios\QuicksaveSpec\Issue36.scn`.
+Create `Scenarios\QuicksaveSpec` and `Scenarios\Quicksave` in the test installation. Copy `Tests\Fixtures\QuicksaveSpec\Issue36.scn` from the source checkout to `Scenarios\QuicksaveSpec\Issue36.scn` and keep it there for all cases.
+
+Start each case in a fresh Orbiter process. Before reusing the installation, move the previous case's `callbacks.csv` and generated `Issue36` saves out of the two directories. The fixtures append to the log, and the checker uses file existence to test suppression. Preserve unrelated saves and use a fresh test installation if an existing file of uncertain origin occupies an expected output path.
+
+Launch from the test installation root with `--scenario=QuicksaveSpec\Issue36 --paused` and one `--plugin=<name>` argument per fixture in the order shown below.
 
 ## Drive and check each case
 
-Use the InfoBar Save toolbar control for the mixed case with the observer loaded first. Repeat in a fresh session with it loaded last. The sequence case uses the mapped Quicksave command while paused; map it to a non-default key before the run and send that physical key through the normal keymap. The copy case uses the same mapped input. The input driver must not invoke `opcQuicksave` or reproduce its dispatch.
+Click the InfoBar Save control for each mixed case. Use the default Ctrl+S binding for the copy case. For the sequence case, set `Quicksave = F12` in the test installation's `keymap.cfg` before launching, then press F12 five times while paused. Restore the original binding after the case.
 
-From the Orbiter root, run:
+After each session, run the matching command from the test installation root.
 
 ```powershell
 .\Quicksave.SpecCheck.exe mixed Scenarios Scenarios\QuicksaveSpec\callbacks.csv first
@@ -29,7 +32,7 @@ From the Orbiter root, run:
 .\Quicksave.SpecCheck.exe sequence Scenarios Scenarios\QuicksaveSpec\callbacks.csv
 ```
 
-Run each checker only after its corresponding session has finished, and supply the expected observer order for mixed runs. Each checker validates the callback order, exact proposed names and return decisions, custom saves, request markers inside actual Orbiter scenario files, and whether default files were created or skipped. The mixed case also verifies that callbacks returning `false` are still reached after an earlier plugin requested suppression. Check the visible Orbiter notification during the live run: there should be none when all callbacks return `true`, and the default success notification should appear when the default save is allowed.
+The checker reads the callback log and the request markers in the saved scenarios. It checks plugin order in the mixed cases, the proposed names and save decisions, and which expected files exist. During each live run, also check Orbiter's notification. Both mixed cases suppress the default save, even when the last plugin returns `false`. The copy case shows the usual success notification. In the sequence case, only requests 3 and 5 produce a new default notification.
 
 ## Expected plugin load order
 
