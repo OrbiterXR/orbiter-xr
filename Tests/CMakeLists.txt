@@ -85,6 +85,34 @@ add_core_test_file(Orbiter.Config
 	${ORBITER_SOURCE_ROOT_DIR}/Src/Orbiter/Config.cpp
 	${ORBITER_SOURCE_ROOT_DIR}/Src/Orbiter/Vecmat.cpp
 )
+
+# Runtime fixtures for verifying the optional Quicksave hook through Orbiter's
+# real plugin loading and scenario-save paths. These targets are built for
+# Debug acceptance runs but are not installed with Orbiter.
+function(add_quicksave_spec_plugin target role)
+	add_library(${target} SHARED QuicksaveSpecPlugin.cpp)
+	target_include_directories(${target} PRIVATE ${ORBITER_SOURCE_SDK_INCLUDE_DIR})
+	target_compile_definitions(${target} PRIVATE QUICKSAVE_SPEC_ROLE="${role}")
+	target_link_libraries(${target} ${ORBITER_LIB} ${ORBITER_SDK_LIB})
+	add_dependencies(${target} ${OrbiterTgt} Orbitersdk)
+	set_target_properties(${target} PROPERTIES
+		RUNTIME_OUTPUT_DIRECTORY ${ORBITER_BINARY_PLUGIN_DIR}
+		FOLDER Tests
+	)
+endfunction()
+
+add_quicksave_spec_plugin(QuicksaveSpecA A)
+add_quicksave_spec_plugin(QuicksaveSpecB B)
+add_quicksave_spec_plugin(QuicksaveSpecObserver Observer)
+add_quicksave_spec_plugin(QuicksaveSpecCopy Copy)
+add_quicksave_spec_plugin(QuicksaveSpecSequence Sequence)
+
+add_executable(Quicksave.SpecCheck Quicksave.SpecCheck.cpp)
+set_target_properties(Quicksave.SpecCheck PROPERTIES
+	RUNTIME_OUTPUT_DIRECTORY ${ORBITER_BINARY_ROOT_DIR}
+	FOLDER Tests
+)
+
 add_test(NAME Orbiter.Version COMMAND ${CMAKE_COMMAND} -P ${CMAKE_CURRENT_SOURCE_DIR}/Orbiter.Version.cmake)
 set_tests_properties(Orbiter.Version PROPERTIES TIMEOUT 30)
 if(ORBITER_BUILD_XRSOUND)
