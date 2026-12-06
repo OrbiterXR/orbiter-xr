@@ -236,6 +236,24 @@ DLLCLBK void opcTimeAccChanged (double new_warp, double old_warp);
 DLLCLBK void opcPause (bool pause);
 
 /**
+ * \brief Intercept a Quicksave request
+ *
+ * Called once for every Quicksave request after Orbiter has chosen the next
+ * Quicksave name and before it writes the default scenario file. This optional
+ * callback is independent of the class-level \ref oapi::Module callbacks.
+ * \param proposedScenarioName Proposed scenario name, relative to the scenario
+ *   directory and without the .scn extension. The string is read-only and is
+ *   valid only for the duration of the callback.
+ * \return Return true to skip Orbiter's default save and notification, or false
+ *   to allow them. Orbiter calls every plugin callback before deciding whether
+ *   to perform the default save.
+ * \note A plugin may save its own scenario with \ref oapiSaveScenario and
+ *   return false to allow the default save as well. The plugin is responsible
+ *   for reporting the result of its own save.
+ */
+DLLCLBK bool opcQuicksave (const char *proposedScenarioName);
+
+/**
  * \brief Vessel destruction notification
  *
  * Sent to modules immediately before a vessel is destroyed. After
