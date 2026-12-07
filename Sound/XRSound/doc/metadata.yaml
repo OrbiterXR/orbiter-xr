@@ -6,3 +6,14 @@ documentclass: article
 fontsize: 11pt
 geometry: margin=1in
 colorlinks: true
+mainfont: Verdana
+sansfont: Verdana
+monofont: Courier New
+monofontoptions:
+  - Scale=1
+  - ItalicFont=Courier New
+  - BoldItalicFont=Courier New Bold
+header-includes: |
+  \usepackage{fvextra}
+  \fvset{breaklines=true,breakanywhere=true}
+  \RecustomVerbatimEnvironment{verbatim}{Verbatim}{breaklines,breakanywhere}
