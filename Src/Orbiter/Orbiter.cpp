@@ -1537,6 +1537,14 @@ VOID Orbiter::Quicksave ()
 	for (i = strlen(ScenarioName)-1; i > 0; i--)
 		if (ScenarioName[i-1] == '\\') break;
 	sprintf (fname, "Quicksave\\%s %04d", ScenarioName+i, ++g_qsaveid);
+	bool skipDefaultSave = false;
+	for (auto it = m_Plugin.begin(); it != m_Plugin.end(); it++) {
+		auto opcQuicksave = reinterpret_cast<bool (*)(const char *)>(FindModuleProc(it->hDLL, "opcQuicksave"));
+		if (opcQuicksave && opcQuicksave(fname))
+			skipDefaultSave = true;
+	}
+	if (skipDefaultSave)
+		return;
 	if(SaveScenario (fname, desc, 0))
 		oapiAddNotification(OAPINOTIF_SUCCESS, "Scenario saved successfully", fname);
 	else
