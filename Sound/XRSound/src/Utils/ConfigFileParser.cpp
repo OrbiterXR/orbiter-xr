@@ -33,8 +33,8 @@ ConfigFileParser::ConfigFileParser(const char *pDefaultFilename, const char *pLo
         m_pLogFile = fopen(pLogFilename, "a+t");
         if (m_pLogFile == nullptr)
         {
-            const std::string csMsg = XRSOUND_FORMAT("Error opening log file '%s' for writing; attempting to continue", pLogFilename);
-            OutputDebugStringA((csMsg + "\n").c_str());
+            const std::string csMsg = XRSOUND_FORMAT("Error opening log file '%s' for writing; attempting to continue\n", pLogFilename);
+            OutputDebugStringA(csMsg.c_str());
         }
     }
 }
