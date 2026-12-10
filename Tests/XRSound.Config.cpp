@@ -529,6 +529,31 @@ TEST_CASE("Config parsing continues when the log path cannot be opened", "[xrsou
 	CHECK(parser.names == std::vector<std::string>{ "Value" });
 }
 
+TEST_CASE("XRSound log resets on first parser and appends on the next", "[.][issue38-startup-append]")
+{
+	TempConfigFolder folder;
+	static constexpr char priorRunLine[] = "ISSUE38_PRIOR_RUN_SENTINEL";
+	static constexpr char firstConfig[] = "Issue38-Startup-First.cfg";
+	static constexpr char secondConfig[] = "Issue38-Startup-Second.cfg";
+	folder.Write(XRSOUND_LOG_FILE, std::string(priorRunLine) + "\n");
+	folder.Write(firstConfig, "[SYSTEM]\nMasterVolume = 1.0\n");
+	folder.Write(secondConfig, "[SYSTEM]\nMasterVolume = 1.0\n");
+
+	XRSoundConfigFileParser first(firstConfig);
+	REQUIRE(first.ParseFile());
+	std::string log = folder.ReadLog();
+	const std::string firstDiagnostic = std::string("Parsing config file '") + firstConfig + "'";
+	CHECK(log.find(priorRunLine) == std::string::npos);
+	CHECK(log.find(firstDiagnostic) != std::string::npos);
+
+	XRSoundConfigFileParser second(secondConfig);
+	REQUIRE(second.ParseFile());
+	log = folder.ReadLog();
+	const std::string secondDiagnostic = std::string("Parsing config file '") + secondConfig + "'";
+	CHECK(log.find(firstDiagnostic) != std::string::npos);
+	CHECK(log.find(secondDiagnostic) != std::string::npos);
+}
+
 static std::string ReadFile(const fs::path &path)
 {
 	std::ifstream in(path);
