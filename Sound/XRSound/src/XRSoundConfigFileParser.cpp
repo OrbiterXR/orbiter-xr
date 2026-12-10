@@ -1,20 +1,32 @@
-// ==============================================================
-// XRSoundConfigFileParser.cpp : Parses XRSound.cfg
-//
 // Copyright (c) 2018-2026 Douglas Beachy and contributors
-// Licensed under the MIT License
-//
-// This software is FREEWARE and may not be sold!e
-// ==============================================================
+// SPDX-License-Identifier: MIT
+
+// XRSoundConfigFileParser.cpp : Parses XRSound.cfg
 
 #include "XRSoundConfigFileParser.h"
 #include "ConfigFileParserMacros.h"
 #include <algorithm>
 #include <filesystem>
 
+static const char *GetInitializedXRSoundLogFilename()
+{
+    // This DLL-local static resets the log once, before its first parser opens the append stream.
+    static const bool initialized = []()
+    {
+        FILE *logFile = fopen(XRSOUND_LOG_FILE, "wt");
+        if (logFile != nullptr && fclose(logFile) == 0)
+            return true;
+
+        OutputDebugStringA("XRSound: could not reset XRSound.log; file logging disabled.\n");
+        return false;
+    }();
+
+    return initialized ? XRSOUND_LOG_FILE : nullptr;
+}
+
 // Constructor
 XRSoundConfigFileParser::XRSoundConfigFileParser(const char *pConfigFile) :
-    ConfigFileParser(pConfigFile, XRSOUND_LOG_FILE),
+    ConfigFileParser(pConfigFile, GetInitializedXRSoundLogFilename()),
     // Note: the [SYSTEM] settings are all initialized by ResetSystemSettingsToDefaults() below, so they are not in this list.
     LandingGearAnimationID(-1), CabinAmbienceMin(CABIN_AMBIENCE_MIN_DEFAULT), CabinAmbienceMax(CABIN_AMBIENCE_MAX_DEFAULT),
     ATCVolume(ATC_VOLUME_DEFAULT), ATCMinDelay(ATC_MIN_DELAY_DEFAULT), ATCMaxDelay(ATC_MAX_DELAY_DEFAULT),

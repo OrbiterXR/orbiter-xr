@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Douglas Beachy and contributors
-// Licensed under the MIT License
+// SPDX-License-Identifier: MIT
 
 // XRSound parser and logging specs use temporary files and need no audio device.
 
@@ -516,6 +516,18 @@ protected:
 		return true;
 	}
 };
+
+TEST_CASE("Config parsing continues when the log path cannot be opened", "[xrsound][config][logging]")
+{
+	TempConfigFolder folder;
+	folder.Write(GLOBAL_CFG, "[SECTION]\nValue = 1\n");
+	fs::create_directory(XRSOUND_LOG_FILE);
+
+	TestParser parser(GLOBAL_CFG, XRSOUND_LOG_FILE);
+	CHECK(parser.ParseFile());
+	CHECK_FALSE(parser.ParseFailed());
+	CHECK(parser.names == std::vector<std::string>{ "Value" });
+}
 
 static std::string ReadFile(const fs::path &path)
 {

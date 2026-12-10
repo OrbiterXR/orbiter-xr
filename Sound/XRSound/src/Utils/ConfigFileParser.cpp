@@ -1,9 +1,7 @@
-// ==============================================================
-// From the XR Vessel Framework
-// 
 // Copyright (c) 2006-2026 Douglas Beachy and contributors
-// Licensed under the MIT License
-//
+// SPDX-License-Identifier: MIT
+
+// From the XR Vessel Framework
 // ConfigFileParser.cpp
 // Abstract base class to parse a configuration file.
 // Blank lines and lines beginning with "#" are ignored.
@@ -15,8 +13,6 @@
 //
 // [SECTION-2]
 // ...
-// ==============================================================
-
 #include "ConfigFileParser.h"
 
 #include <string>
@@ -38,7 +34,7 @@ ConfigFileParser::ConfigFileParser(const char *pDefaultFilename, const char *pLo
         if (m_pLogFile == nullptr)
         {
             const std::string csMsg = XRSOUND_FORMAT("Error opening log file '%s' for writing; attempting to continue", pLogFilename);
-            MessageBox(nullptr, csMsg.c_str(), "XR Framework Warning", MB_OK | MB_SETFOREGROUND);
+            OutputDebugStringA((csMsg + "\n").c_str());
         }
     }
 }
