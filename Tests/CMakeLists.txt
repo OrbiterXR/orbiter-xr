@@ -127,6 +127,12 @@ if(ORBITER_BUILD_XRSOUND)
 	target_compile_definitions(XRSound.Config PRIVATE _CRT_SECURE_NO_WARNINGS)
 	target_link_libraries(XRSound.Config ${ORBITER_LIB})
 	add_dependencies(XRSound.Config ${OrbiterTgt})
+	add_test(
+		NAME XRSound.Config.StartupAppend
+		COMMAND $<TARGET_FILE:XRSound.Config> "[issue38-startup-append]"
+		WORKING_DIRECTORY ${ORBITER_BINARY_ROOT_DIR}
+	)
+	set_tests_properties(XRSound.Config.StartupAppend PROPERTIES TIMEOUT 30)
 endif()
 
 if (BUILD_ORBITER_SERVER)
