@@ -176,14 +176,14 @@ void OapiExtension::LogD3D9Modules(void)
 
 
 // ===========================================================================
-// Tries to get the initial settings from Orbiter_NG.cfg file
+// Tries to get the initial settings from Orbiter.cfg file
 //
 bool OapiExtension::GetConfigParameter(void)
 {
 	char *pLine;
 	bool orbiterSoundModuleEnabled = false;
 
-	FILEHANDLE f = oapiOpenFile("Orbiter_NG.cfg", FILE_IN_ZEROONFAIL, ROOT);
+	FILEHANDLE f = oapiOpenFile("Orbiter.cfg", FILE_IN_ZEROONFAIL, ROOT);
 	if (f) {
 		char  string[MAX_PATH];
 		DWORD flags;
