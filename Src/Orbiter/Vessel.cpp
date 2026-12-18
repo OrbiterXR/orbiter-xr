@@ -22,6 +22,7 @@
 
 #include "Orbiter.h"
 #include "Vessel.h"
+#include "ScenarioBasePolicy.h"
 #include "Supervessel.h"
 #include "Config.h"
 #include "Camera.h"
@@ -8240,12 +8241,27 @@ bool Vessel::Read (ifstream &scn)
 	//veccpy (vs.vrot, _V(0,0,0));
 	//veccpy (vs.arot, _V(0,0,0));
 
+	m_readingScenario = true;
+	m_scenarioPositionSeen = false;
+	m_missingScenarioBase.clear();
 	void *vsptr = (void*)&vs;
 	if (modIntf.v->Version() >= 1) {
 		((VESSEL2*)modIntf.v)->clbkLoadStateEx ((FILEHANDLE)&scn, vsptr);
 		res = true;
 	} else {
 		res = ParseScenarioEx (scn, vsptr);
+	}
+	m_readingScenario = false;
+	if (!m_missingScenarioBase.empty()) {
+		const char *body = vs.rbody ? ((Body*)vs.rbody)->Name() : "(unknown)";
+		if (vs.base) {
+			LOGOUT_WARN("Scenario warning for vessel %s: base '%s' not found on body '%s'; using the later valid base.", name.c_str(), m_missingScenarioBase.c_str(), body);
+		} else if (scenario_base_policy::UseDefaultPosition(m_scenarioPositionSeen, vs.surf_lng, vs.surf_lat)) {
+			LOGOUT_WARN("Scenario warning for vessel %s: base '%s' not found on body '%s'; no usable POS supplied, using 0, 0.", name.c_str(), m_missingScenarioBase.c_str(), body);
+		} else {
+			LOGOUT_WARN("Scenario warning for vessel %s: base '%s' not found on body '%s'; using saved coordinates.", name.c_str(), m_missingScenarioBase.c_str(), body);
+		}
+		m_missingScenarioBase.clear();
 	}
 	SetStateEx (vsptr);
 	if (vs.nfuel) {
@@ -8329,7 +8345,7 @@ void Vessel::WriteDefault (ostream &ofs) const
 	switch (fstatus) {
 	case FLIGHTSTATUS_LANDED:
 		ofs << "  STATUS Landed " << proxyplanet->Name() << endl;
-		if (proxybase && (pad = proxybase->LandedAtPad (this)) >= 0) 
+		if (proxybase && scenario_base_policy::SameBody(proxybase->RefPlanet(), proxyplanet) && (pad = proxybase->LandedAtPad (this)) >= 0)
 			ofs << "  BASE " << proxybase->Name() << ':' << pad+1 << endl;
 		ofs << "  POS " << setprecision(7) << sp.lng*DEG << ' ' << sp.lat*DEG << endl;
 		ofs << "  HEADING " << setprecision(2) << sp.dir*DEG << endl;

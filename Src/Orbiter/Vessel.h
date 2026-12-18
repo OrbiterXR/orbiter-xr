@@ -1348,6 +1348,10 @@ protected:
 	}
 	// Returns a thrust scaling factor for thruster th in ambient pressure p
 
+	bool m_readingScenario = false;
+	bool m_scenarioPositionSeen = false;
+	std::string m_missingScenarioBase;
+
 	bool ParseScenario (std::ifstream &scn, VESSELSTATUS &vs);
 	// Read status parameters from scenario scn to vessel status vs - OBSOLETE
 

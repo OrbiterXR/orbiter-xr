@@ -68,6 +68,7 @@ function(add_core_test_file test_name)
 endfunction()
 
 # Register unit tests
+add_core_test_file(Orbiter.ScenarioBasePolicy)
 add_test_file(Lua.Interpreter)
 add_core_test_file(Collision.CollisionCore
 	${ORBITER_SOURCE_ROOT_DIR}/Src/Orbiter/CollisionCore.cpp
@@ -158,3 +159,27 @@ if (BUILD_ORBITER_SERVER)
 	endforeach()
 
 endif()
+
+# Real simulator tests require an explicitly selected disposable Debug installation.
+foreach(case IN ITEMS 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 reload)
+  add_test(NAME "ScenarioBase.${case}"
+    COMMAND "${CMAKE_COMMAND}" "-DCASE=${case}" -P "${CMAKE_CURRENT_SOURCE_DIR}/ScenarioBaseIntegration.cmake")
+  set_tests_properties("ScenarioBase.${case}" PROPERTIES
+    TIMEOUT 30 RESOURCE_LOCK ScenarioBaseCTest SKIP_REGULAR_EXPRESSION "SKIP: set ORBITERXR_SCENARIO_TEST_ROOT")
+endforeach()
+set_tests_properties(ScenarioBase.reload PROPERTIES DEPENDS ScenarioBase.01)
+add_test(NAME ScenarioBase.assertions COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/ScenarioBaseAssertionsTest.cmake")
+
+
+# Noninstalled runtime fixture for the legacy scenario API.
+add_library(ScenarioBaseLegacySpec SHARED ScenarioBaseLegacySpec.cpp)
+target_include_directories(ScenarioBaseLegacySpec PRIVATE ${ORBITER_SOURCE_SDK_INCLUDE_DIR})
+target_link_libraries(ScenarioBaseLegacySpec ${ORBITER_LIB} ${ORBITER_SDK_LIB})
+add_dependencies(ScenarioBaseLegacySpec ${OrbiterTgt} Orbitersdk)
+set_target_properties(ScenarioBaseLegacySpec PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY ${ORBITER_BINARY_PLUGIN_DIR}
+  FOLDER Tests
+)
+add_test(NAME ScenarioBase.legacy COMMAND "${CMAKE_COMMAND}" "-DCASE=legacy" -P "${CMAKE_CURRENT_SOURCE_DIR}/ScenarioBaseIntegration.cmake")
+set_tests_properties(ScenarioBase.legacy PROPERTIES
+  TIMEOUT 30 RESOURCE_LOCK ScenarioBaseCTest SKIP_REGULAR_EXPRESSION "SKIP: set ORBITERXR_SCENARIO_TEST_ROOT")
