@@ -35,5 +35,6 @@ Each test starts the build tree's `Orbiter.exe` with `--nographics --cfgreadonly
 - **Planet textures:** not needed, because no graphics client is attached.
 - **Audio:** `Scenario.XRSoundApiTest` plays a short sound through XRSound, which is audible on a machine with an audio device. It does not require one: miniaudio's last-resort null backend is enabled, and the test passes on CI runners. It checks the Lua bindings only; the manual in-Orbiter suite is described in `Sound\XRSound\tests\README.md`.
 - **Failures:** when a test fails, the end of `Orbiter.log` from the build tree is printed with the ctest output.
+- **Failure path:** `Scenario.ExitCodeIsPropagated` runs `Scenarios\Tests\Harness\ExitCodeTest`, whose script only calls `oapi.exit(1)`. It passes only when ctest sees that failing exit code, so it guards the mechanism all the other scenario tests rely on. Scenarios under `Harness` are not registered automatically.
 - **One at a time:** the tests share `Orbiter.log` and the other files in the build root, so they never run concurrently.
 - **Hung scripts:** do not add `--maxframes`, `--maxsystime` or `--maxsimtime` to a script test. Reaching one of those limits ends the session with code 0, so a script that died without calling `oapi.exit()` would pass. The 60-second ctest timeout fails it instead.

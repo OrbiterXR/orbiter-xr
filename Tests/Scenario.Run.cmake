@@ -36,6 +36,9 @@ endif()
 # Stay below the ctest TIMEOUT so that this script, not ctest, ends a hung Orbiter and its
 # message below shows up in the output. Orbiter has to be stopped explicitly, otherwise a script
 # that fails to exit would leave an Orbiter.exe process running.
+# Remove the previous log first: if Orbiter dies before it opens one, the tail printed below
+# would otherwise belong to the previous test
+file(REMOVE Orbiter.log)
 execute_process(
   COMMAND ${orbiter_command}
   RESULT_VARIABLE result

@@ -179,3 +179,14 @@ foreach(scenario_file ${TestScenarios})
   endif()
   add_scenario_test(Scenario.${scenario} "Tests/${scenario}" ${scenario_args})
 endforeach()
+
+# Test of the harness itself: the script exits with code 1 on purpose, so this passes only if that
+# code reaches ctest. A broken exit-code path would turn every failing script test into a pass.
+# The scenario is in Scenarios/Tests/Harness so that the glob above does not register it.
+# PASS_REGULAR_EXPRESSION rather than WILL_FAIL: WILL_FAIL would also pass on a timeout, a crash
+# or an Orbiter that never started, while this requires the script's own log line followed by
+# exit code 1. Without kernels the test is still skipped (SKIP_REGULAR_EXPRESSION wins).
+add_scenario_test(Scenario.ExitCodeIsPropagated "Tests/Harness/ExitCodeTest")
+set_tests_properties(Scenario.ExitCodeIsPropagated PROPERTIES
+  PASS_REGULAR_EXPRESSION "ExitCodeTest: exiting with code 1 on purpose.*Orbiter returned: 1"
+)
