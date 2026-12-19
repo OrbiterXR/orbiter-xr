@@ -8,8 +8,8 @@ FetchContent_MakeAvailable(imgui)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED True)
 
-set(DXSDK_LIB_DIR ${DXSDK_DIR}/lib/${ARCH})
-set(DXSDK_LIB_DIR2 "C:/Program Files (x86)/Windows Kits/10/Lib/10.0.19041.0/um/${ARCH}")  #Must acquire d3d9.lib from here
+set(DXSDK_LIB_DIR ${DXSDK_DIR}/lib/x64)
+set(DXSDK_LIB_DIR2 "C:/Program Files (x86)/Windows Kits/10/Lib/10.0.19041.0/um/x64")  #Must acquire d3d9.lib from here
 
 set(D3D9_SOURCE_DIR ${CMAKE_SOURCE_DIR}/OVP/D3D9Client)
 set(ShaderDir ${D3D9_SOURCE_DIR}/shaders)
