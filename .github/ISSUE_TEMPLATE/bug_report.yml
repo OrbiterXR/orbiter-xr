@@ -33,14 +33,16 @@ body:
     id: version
     attributes:
       label: OrbiterXR version
-      description: The release tag, such as `2027.12.10-beta2`. For a source build, give the commit hash.
+      description: |
+        The name shown at the top right of the Launchpad and near the top of `Orbiter.log`, for example `OrbiterXR 2027.12.10-beta2`. Say so if you use the debug zip.
+        If it reads `OrbiterXR (development)`, give the commit hash or the link to the Actions run that produced your build.
     validations:
       required: true
   - type: input
     id: graphics
     attributes:
-      label: Graphics client and GPU
-      description: For example, D3D9Client with the GPU model and driver version.
+      label: GPU and driver version
+      description: Name the graphics client as well if it is not D3D9Client.
     validations:
       required: true
   - type: input
@@ -54,10 +56,15 @@ body:
     id: log
     attributes:
       label: Orbiter.log
-      description: |
-        Paste the relevant part of `Orbiter.log`, or attach the whole file. It is in the OrbiterXR folder and is overwritten on every start, so copy it before you relaunch.
-        For graphics problems, also attach `Modules/D3D9Client/D3D9ClientLog.html`. For sound problems, also attach `XRSound.log`.
+      description: Paste the relevant part of `Orbiter.log`. To share whole files, use the next field.
       render: text
+  - type: textarea
+    id: log-files
+    attributes:
+      label: Log files
+      description: |
+        Drag and drop whole files here. Attach `Orbiter.log`, and for graphics problems also `Modules/D3D9Client/D3D9ClientLog.html`, or for sound problems `XRSound.log`.
+        The paths are relative to the folder that contains `Orbiter.exe`. These files are overwritten on every start, so copy them before you relaunch.
   - type: textarea
     id: addons
     attributes:
