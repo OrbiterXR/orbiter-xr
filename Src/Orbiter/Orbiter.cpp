@@ -215,8 +215,7 @@ INT WINAPI WinMain (HINSTANCE hInstance, HINSTANCE, LPSTR strCmdLine, INT nCmdSh
 	free(dir);
 
     // If we're not running from actual console, hide the window
-    if (ConsoleManager::IsConsoleExclusive())
-        ConsoleManager::ShowConsole(false);
+    ConsoleManager::ShowConsole(false);
     
     SetEnvironmentVars();
 	g_pOrbiter = new Orbiter; // application instance
@@ -949,8 +948,7 @@ void Orbiter::CloseSession ()
 		hScnInterp = NULL;
 	}
 
-	if (ConsoleManager::IsConsoleExclusive())
-		ConsoleManager::ShowConsole(false);
+	ConsoleManager::ShowConsole(false);
 
 	if (m_pConsole) {
 		delete m_pConsole;
