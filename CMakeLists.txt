@@ -37,11 +37,14 @@ set(ORBITER_VERSION "" CACHE STRING
 include(OrbiterVersion)
 orbiter_resolve_version("${ORBITER_VERSION}")
 
-# Only x64 builds of the vendored libraries (SPICE, HTML Help) are kept, so a 32-bit configure would
-# otherwise fail much later with a confusing link error.
-if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
-	message(FATAL_ERROR "OrbiterXR builds for x64 only (CMAKE_SIZEOF_VOID_P is ${CMAKE_SIZEOF_VOID_P}). "
-		"Configure from an x64 developer shell with a windows-x64-* preset.")
+# Only x64 builds of the vendored libraries (SPICE, HTML Help) are kept, so a 32-bit or ARM64 MSVC
+# configure would otherwise fail much later with a confusing link error. The check reads the
+# architecture rather than the pointer size because ARM64 has 8-byte pointers too. It is MSVC-only
+# so that the winegcc (Linux) configure behaves exactly as before.
+if(MSVC AND NOT CMAKE_CXX_COMPILER_ARCHITECTURE_ID STREQUAL "x64")
+  message(FATAL_ERROR "OrbiterXR builds for x64 only, but the MSVC target architecture is "
+    "'${CMAKE_CXX_COMPILER_ARCHITECTURE_ID}'. Configure from an x64 developer shell; the "
+    "windows-x64-* presets use the compiler found on the PATH.")
 endif()
 
 # This is important for building using vs generator (jarmonik)

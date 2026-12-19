@@ -22,9 +22,12 @@ set(CMAKE_MODULE_PATH
 	${CMAKE_MODULE_PATH}
 )
 
-# The SDK libraries are built by the x64-only OrbiterXR build, so a 32-bit sample build cannot link
-if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
-	message(FATAL_ERROR "The Orbiter samples build for x64 only (CMAKE_SIZEOF_VOID_P is ${CMAKE_SIZEOF_VOID_P}).")
+# The SDK libraries are built by the x64-only OrbiterXR build, so a 32-bit or ARM64 sample build
+# cannot link. MSVC-only like the root script: the samples pass /MP unconditionally.
+if(MSVC AND NOT CMAKE_CXX_COMPILER_ARCHITECTURE_ID STREQUAL "x64")
+  message(FATAL_ERROR "The Orbiter samples build for x64 only, but the MSVC target architecture is "
+    "'${CMAKE_CXX_COMPILER_ARCHITECTURE_ID}'. Select the x64 platform in the CMake generator dialog "
+    "(not Win32), or configure from an x64 developer shell.")
 endif()
 
 add_compile_options(/MP)
