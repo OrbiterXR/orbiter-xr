@@ -1,0 +1,65 @@
+name: Bug report
+description: Report something in OrbiterXR that does not work as expected.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Search existing issues first. For questions about installing, building, or flying, use [Discussions](https://github.com/OrbiterXR/orbiter-xr/discussions).
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Describe the problem and include any error message you saw.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect to happen?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Name the scenario you used and list the steps that trigger the problem.
+      placeholder: |
+        1. Launch the "..." scenario.
+        2. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: OrbiterXR version
+      description: The release tag, such as `2027.12.10-beta2`. For a source build, give the commit hash.
+    validations:
+      required: true
+  - type: input
+    id: graphics
+    attributes:
+      label: Graphics client and GPU
+      description: For example, D3D9Client with the GPU model and driver version.
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      placeholder: Windows 11 24H2
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Orbiter.log
+      description: |
+        Paste the relevant part of `Orbiter.log`, or attach the whole file. It is in the OrbiterXR folder and is overwritten on every start, so copy it before you relaunch.
+        For graphics problems, also attach `Modules/D3D9Client/D3D9ClientLog.html`. For sound problems, also attach `XRSound.log`.
+      render: text
+  - type: textarea
+    id: addons
+    attributes:
+      label: Installed add-ons
+      description: List any third-party spacecraft, scenery, or plugins in use, including the modules enabled in the Launchpad Modules tab.
