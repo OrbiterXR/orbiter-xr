@@ -37,13 +37,11 @@ set(ORBITER_VERSION "" CACHE STRING
 include(OrbiterVersion)
 orbiter_resolve_version("${ORBITER_VERSION}")
 
-if(MSVC AND NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
-	set(BUILD64 0)
-	set(ARCH "x86")
-  add_link_options("/LARGEADDRESSAWARE")
-else()
-	set(BUILD64 1)
-	set(ARCH "x64")
+# Only x64 builds of the vendored libraries (SPICE, HTML Help) are kept, so a 32-bit configure would
+# otherwise fail much later with a confusing link error.
+if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
+	message(FATAL_ERROR "OrbiterXR builds for x64 only (CMAKE_SIZEOF_VOID_P is ${CMAKE_SIZEOF_VOID_P}). "
+		"Configure from an x64 developer shell with a windows-x64-* preset.")
 endif()
 
 # This is important for building using vs generator (jarmonik)
@@ -95,7 +93,7 @@ set(EXTERN_DIR "${CMAKE_SOURCE_DIR}/Extern")
 
 set(HTMLHELP_DIR "${EXTERN_DIR}/Htmlhelp")
 set(HTMLHELP_INCLUDE_DIR ${HTMLHELP_DIR}/include)
-set(HTMLHELP_LIB_DIR ${HTMLHELP_DIR}/lib-${ARCH})
+set(HTMLHELP_LIB_DIR ${HTMLHELP_DIR}/lib-x64)
 set(HTMLHELP_LIB ${HTMLHELP_LIB_DIR}/Htmlhelp.Lib)
 
 set(ORBITER_TOOL_MESHC "$<TARGET_FILE:meshc>")
