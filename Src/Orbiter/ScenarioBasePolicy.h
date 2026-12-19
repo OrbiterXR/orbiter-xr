@@ -8,7 +8,7 @@
 
 namespace scenario_base_policy {
 
-inline void BeginLandedPosition(double &longitude, double &latitude)
+inline void ResetLandedPosition(double &longitude, double &latitude)
 {
 	longitude = latitude = 0;
 }

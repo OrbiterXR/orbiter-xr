@@ -47,7 +47,7 @@ bool Vessel::ParseScenarioLine (char *line, VESSELSTATUS &vs)
 		if (!_strnicmp (line, "LANDED", 6)) {
 			vs.rbody = (OBJHANDLE)g_psys->GetGravObj (trim_string (line+6));
 			vs.status = 1;
-			scenario_base_policy::BeginLandedPosition(vs.vdata[0].x, vs.vdata[0].y);
+			scenario_base_policy::ResetLandedPosition(vs.vdata[0].x, vs.vdata[0].y);
 			vs.vdata[0].z = 0.0f; // default when landed
 		} else if (!_strnicmp (line, "ORBITING", 8)) {
 			vs.rbody = (OBJHANDLE)g_psys->GetGravObj (trim_string (line+8));
