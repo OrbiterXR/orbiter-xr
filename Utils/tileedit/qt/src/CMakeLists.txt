@@ -65,21 +65,28 @@ set_target_properties(tileedit
 	WIN32_EXECUTABLE true
 )
 
-# The sources call min() and max() unqualified and rely on the <windows.h> macros,
-# which the project-wide /DNOMINMAX suppresses. The later of /D and /U wins.
-target_compile_options(tileedit PRIVATE /UNOMINMAX)
+if(MSVC)
+  # The sources call min() and max() unqualified and rely on the <windows.h> macros,
+  # which the project-wide /DNOMINMAX (see the root CMakeLists.txt) suppresses.
+  get_target_property(_tileedit_options tileedit COMPILE_OPTIONS)
+  if(_tileedit_options)
+    list(REMOVE_ITEM _tileedit_options /DNOMINMAX)
+    set_property(TARGET tileedit PROPERTY COMPILE_OPTIONS "${_tileedit_options}")
+  endif()
+endif()
 
-# deploy the Qt libraries
+# deploy the Qt libraries. The staging directory has one subdirectory per configuration
+# because multi-config generators share the binary directory between configurations.
 add_custom_command(TARGET tileedit
 	POST_BUILD
-	COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_CURRENT_BINARY_DIR}/tmp
-	COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:tileedit> ${CMAKE_CURRENT_BINARY_DIR}/tmp
-	COMMAND ${Qt5_DIR}/../../../bin/windeployqt ${CMAKE_CURRENT_BINARY_DIR}/tmp/$<TARGET_FILE_NAME:tileedit>
+  COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_CURRENT_BINARY_DIR}/tmp/$<CONFIG>
+  COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:tileedit> ${CMAKE_CURRENT_BINARY_DIR}/tmp/$<CONFIG>
+  COMMAND ${Qt5_DIR}/../../../bin/windeployqt ${CMAKE_CURRENT_BINARY_DIR}/tmp/$<CONFIG>/$<TARGET_FILE_NAME:tileedit>
 )
 
-# Installation: tmp holds tileedit.exe together with everything windeployqt dropped next to it.
-# The directory only exists after the build, so it must not be globbed at configure time.
+# Installation: the staging directory holds tileedit.exe together with everything windeployqt
+# dropped next to it. It only exists after the build, so it must not be globbed at configure time.
 install(DIRECTORY
-	${CMAKE_CURRENT_BINARY_DIR}/tmp/
-	DESTINATION ${ORBITER_INSTALL_UTILS_DIR}
+  ${CMAKE_CURRENT_BINARY_DIR}/tmp/$<CONFIG>/
+  DESTINATION ${ORBITER_INSTALL_UTILS_DIR}
 )
