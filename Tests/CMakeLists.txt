@@ -178,9 +178,4 @@ foreach(scenario_file ${TestScenarios})
     list(APPEND scenario_args --plugin=XRSound)
   endif()
   add_scenario_test(Scenario.${scenario} "Tests/${scenario}" ${scenario_args})
-  if(scenario STREQUAL "GeneralApiTest")
-    # Fails in the build tree: Earth.cfg names the EarthAtmJ71G module, but the build puts it in
-    # Modules/Celbody/Atmosphere instead of Modules/Celbody/Earth/Atmosphere, so Earth has no atmosphere
-    set_tests_properties(Scenario.${scenario} PROPERTIES DISABLED TRUE)
-  endif()
 endforeach()
