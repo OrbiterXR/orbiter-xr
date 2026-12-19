@@ -8,7 +8,8 @@ function add_line(line)
 end
 
 function assert(cond)
-	if cond == false then
+	-- "not cond", not "cond == false": a nil from a failed call must fail the test too
+	if not cond then
 		add_line(" - FAILED!")
 		add_line("Assertion failed\n"..debug.traceback())
 		-- error() would only be logged and leave the session running until ctest times out
@@ -21,15 +22,14 @@ function pass()
 end
 
 
--- float comparison
+-- float comparison of a measured value a against the expected value b, within 1e-10 of b in both
+-- directions (a one-sided a/b < 1 + 1e-10 accepts any a below b)
 function almost_equal(a,b)
-	if a==0 and b==0 then
-		return true
-	end
 	if b==0 then
+		-- no relative tolerance around 0, so use an absolute one
 		return math.abs(a) < 0.000000001
 	end
-	return math.abs(a/b) < 1.0000000001 
+	return math.abs(a - b) <= 1e-10 * math.abs(b)
 end
 
 -- ---------------------------------------------------
