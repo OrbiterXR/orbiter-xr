@@ -15,7 +15,7 @@ Integration tests are implemented by
 
 Lua script must:
 
-1. Ensure test runs for limited time (under 60 seconds)
+1. Ensure test runs for limited time: the test is failed 50 seconds after Orbiter starts, so the script has to be done well before that
 1. Call oapi.exit(code) when test is finished, pass non-zero return code in case of failed test, and 0 - if all tests are successful
 1. Print information about execution using oapi.write_log
 
@@ -28,13 +28,15 @@ ctest --preset windows-x64-debug -L scenario     # only the scenario tests
 ctest --preset windows-x64-debug -LE scenario    # everything else
 ```
 
-Each test starts the build tree's `Orbiter.exe` with `--nographics --cfgreadonly --scenariox=<scenario>`, through `Scenario.Run.cmake`. The test passes when Orbiter exits with code 0, which `oapi.exit(0)` does.
+Each test starts the build tree's `Orbiter.exe` with `--nographics --unpaused --cfgname=<Tests\Scenario.cfg> --cfgreadonly --scenariox=<scenario>`, through `Scenario.Run.cmake`. The test passes when Orbiter exits with code 0, which `oapi.exit(0)` does.
 
-- **No graphics:** `--nographics` runs Orbiter in console mode, so the tests need no GPU and no D3D9 device, whatever `Orbiter.cfg` activates. A scenario that needs a plugin loads it on request: `Scenario.XRSoundApiTest` passes `--plugin=XRSound`.
+- **No graphics:** `--nographics` runs Orbiter in console mode, so the tests need no GPU and no D3D9 device, whatever the configuration activates. A scenario that needs a plugin loads it on request: `Scenario.XRSoundApiTest` passes `--plugin=XRSound`.
+- **Configuration:** the tests do not read the `Orbiter.cfg` of the build tree. `--cfgname` points them at `Scenario.cfg` in this directory, so a developer's settings (a paused start, active plugins, demo mode) cannot change a result and the tests behave the same on every machine. Every setting that file does not mention has Orbiter's built-in default; add a line to it only for a setting a test depends on. `--cfgreadonly` keeps Orbiter from writing it back, and `--unpaused` makes the session start running whatever a configuration says, because a script that waits for simulation time never finishes in a paused session.
+- **Windows:** `--nographics` drops the render window only. While Orbiter starts it still creates its Launchpad dialog and shows its console window, for a second or two per test, and they can take keyboard focus from the window you are working in. Run `ctest -LE scenario` when you do not want that.
 - **SPICE kernels:** Orbiter cannot load any scenario without `Kernels\orbiter.bsp`, which is not in the repository (see "SPICE KERNEL MODULES AND ASSETS" in `COMPILE.md`). Without it the scenario tests are reported as skipped, not failed.
 - **Planet textures:** not needed, because no graphics client is attached.
 - **Audio:** `Scenario.XRSoundApiTest` plays a short sound through XRSound, which is audible on a machine with an audio device. It does not require one: miniaudio's last-resort null backend is enabled, and the test passes on CI runners. It checks the Lua bindings only; the manual in-Orbiter suite is described in `Sound\XRSound\tests\README.md`.
 - **Failures:** when a test fails, the end of `Orbiter.log` from the build tree is printed with the ctest output.
 - **Failure path:** `Scenario.ExitCodeIsPropagated` runs `Scenarios\Tests\Harness\ExitCodeTest`, whose script only calls `oapi.exit(1)`. It passes only when ctest sees that failing exit code, so it guards the mechanism all the other scenario tests rely on. Scenarios under `Harness` are not registered automatically.
-- **One at a time:** the tests share `Orbiter.log` and the other files in the build root, so they never run concurrently.
-- **Hung scripts:** do not add `--maxframes`, `--maxsystime` or `--maxsimtime` to a script test. Reaching one of those limits ends the session with code 0, so a script that died without calling `oapi.exit()` would pass. The 60-second ctest timeout fails it instead.
+- **One at a time:** every Orbiter instance writes `Orbiter.log` in the build root and, when a session is closed normally (not by `oapi.exit`), the `(Current state)` scenario in the `Scenarios` folder of the build tree, so the tests never run concurrently.
+- **Hung scripts:** do not add `--maxframes`, `--maxsystime` or `--maxsimtime` to a script test. Reaching one of those limits ends the session with code 0, so a script that died without calling `oapi.exit()` would pass. `Scenario.Run.cmake` stops Orbiter and fails the test after 50 seconds instead; the 60-second ctest timeout is only a backstop for a hang outside Orbiter.
