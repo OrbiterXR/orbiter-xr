@@ -60,6 +60,10 @@ Start with the **Orbiter User Manual** in `Doc/Orbiter User Manual.pdf`. Open in
 
 For questions about installing, building, or flying OrbiterXR, visit [OrbiterXR Discussions](https://github.com/OrbiterXR/orbiter-xr/discussions).
 
+## Contributing
+
+See [CONTRIBUTING.md](./CONTRIBUTING.md) before opening a pull request.
+
 ## License
 
 Orbiter is open source software distributed under the [MIT License](./LICENSE).
