@@ -1,4 +1,5 @@
 // Copyright (c) Martin Schweiger
+// Copyright (c) OrbiterXR contributors
 // Licensed under the MIT License
 
 // ==============================================================
@@ -22,6 +23,8 @@
 #define __VESSEL_H
 
 #include <array>
+#include <cmath>
+#include <cstdio>
 #include <fstream>
 #include <vector>
 
@@ -1348,10 +1351,6 @@ protected:
 	}
 	// Returns a thrust scaling factor for thruster th in ambient pressure p
 
-	bool m_readingScenario = false;
-	bool m_scenarioPositionSeen = false;
-	std::string m_missingScenarioBase;
-
 	bool ParseScenario (std::ifstream &scn, VESSELSTATUS &vs);
 	// Read status parameters from scenario scn to vessel status vs - OBSOLETE
 
@@ -1961,6 +1960,33 @@ private:
 	friend OAPIFUNC double oapiGetMaxFuelMass (OBJHANDLE hVessel);
 	friend OAPIFUNC PROPELLANT_HANDLE oapiGetPropellantHandle (OBJHANDLE hVessel, DWORD idx);
 };
+
+namespace scenario_base_policy {
+
+inline void ResetLandedPosition(double &longitude, double &latitude)
+{
+	longitude = latitude = 0;
+}
+
+// Keep the previous position if the scenario supplies an incomplete pair.
+inline bool ReadPosition(const char *text, double &longitude, double &latitude)
+{
+	double lng, lat;
+	if (std::sscanf(text, "%lf%lf", &lng, &lat) != 2 ||
+		!std::isfinite(lng) || !std::isfinite(lat))
+		return false;
+	longitude = lng;
+	latitude = lat;
+	return true;
+}
+
+inline void ClearMissingBase(void *&base, int &port)
+{
+	base = nullptr;
+	port = -1;
+}
+
+}
 
 #endif // !__VESSEL_H
 

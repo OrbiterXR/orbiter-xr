@@ -8,7 +8,6 @@
 
 #include "Orbiter.h"
 #include "Vessel.h"
-#include "ScenarioBasePolicy.h"
 #include "Supervessel.h"
 #include "Config.h"
 #include "Pane.h"
@@ -62,7 +61,7 @@ bool Vessel::ParseScenarioLine (char *line, VESSELSTATUS &vs)
 			Base *base = vs.rbody && ((Body*)vs.rbody)->Type() == OBJTP_PLANET
 				? ((Planet*)vs.rbody)->GetBase (trim_string(cbuf)) : nullptr;
 			if (!base) {
-				LOGOUT_WARN("Scenario warning for vessel %s: base '%s' not found on body '%s'; ignoring base, default position is 0, 0.", name.c_str(), trim_string(cbuf), vs.rbody ? ((Body*)vs.rbody)->Name() : "(unknown)");
+				LOGOUT_WARN("Scenario warning for vessel %s: base '%s' not found on body '%s'; ignoring BASE entry.", name.c_str(), trim_string(cbuf), vs.rbody ? ((Body*)vs.rbody)->Name() : "(unknown)");
 				scenario_base_policy::ClearMissingBase(vs.base, vs.port);
 				return true;
 			}
@@ -186,11 +185,7 @@ bool Vessel::ParseScenarioLine2 (char *line, void *status)
 			Base *base = vs->rbody && ((Body*)vs->rbody)->Type() == OBJTP_PLANET
 				? ((Planet*)vs->rbody)->GetBase (trim_string(cbuf)) : nullptr;
 			if (!base) {
-				if (m_readingScenario) {
-					m_missingScenarioBase = trim_string(cbuf);
-				} else {
-					LOGOUT_WARN("Scenario warning for vessel %s: base '%s' not found on body '%s'; ignoring base, default position is 0, 0.", name.c_str(), trim_string(cbuf), vs->rbody ? ((Body*)vs->rbody)->Name() : "(unknown)");
-				}
+				LOGOUT_WARN("Scenario warning for vessel %s: base '%s' not found on body '%s'; ignoring BASE entry.", name.c_str(), trim_string(cbuf), vs->rbody ? ((Body*)vs->rbody)->Name() : "(unknown)");
 				scenario_base_policy::ClearMissingBase(vs->base, vs->port);
 				return true;
 			}
@@ -209,7 +204,6 @@ bool Vessel::ParseScenarioLine2 (char *line, void *status)
 		if (scenario_base_policy::ReadPosition(line+3, lng, lat)) {
 			vs->surf_lng = lng * RAD;
 			vs->surf_lat = lat * RAD;
-			if (m_readingScenario) m_scenarioPositionSeen = true;
 		}
 
 	} else if (!_strnicmp (line, "HEADING", 7)) {

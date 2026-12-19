@@ -33,11 +33,11 @@ and the disposable installation is no longer needed.
 ## Expected results
 
 01 saves a cross-body attached pod without the lunar BASE and reload checks
-that the attachment survives. 02 and 04 load missing bases with coordinates
-and warn once. 03 and 05 are valid controls. 06 defaults to 0, 0 and warns
-about the default. 07 supplies POS before BASE. 08 supplies explicit 0, 0
-and warns that saved coordinates were used. 09 retains a valid lunar pad.
-10 ignores an unknown base and preserves the later valid lunar pad.
+that the attachment survives. 02 and 04 load missing bases with coordinates.
+03 and 05 are valid controls. 06 defaults to 0, 0. 07 supplies POS before
+BASE. 08 supplies explicit 0, 0. 09 retains a valid lunar pad. 10 ignores an
+unknown base and preserves the later valid lunar pad. Missing bases warn
+when each BASE entry is read, with the vessel, base and body names.
 Every case checks the process exit, saved vessel state and Orbiter.log.
 
 11 supplies a partial position and defaults to 0, 0. 12 retains the last
