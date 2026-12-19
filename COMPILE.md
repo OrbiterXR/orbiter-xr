@@ -1,15 +1,15 @@
 # Building OrbiterXR
 
-OrbiterXR builds on 64-bit Windows with MSVC, CMake and Ninja. The presets in `CMakePresets.json` are the supported way to configure, build and test. This guide covers what to install first, the build options, and the optional pieces: planetary textures, SPICE kernels and documentation.
+OrbiterXR builds on 64-bit Windows with MSVC, CMake and Ninja. The presets in `CMakePresets.json` are the supported way to configure, build and test. This guide covers what to install first, the build options, and what a source build does not include: SPICE kernels, planetary textures and documentation tools.
 
 ## Prerequisites
 
 | Tool | Notes |
 | --- | --- |
-| Visual Studio 2022 or later | CI builds with Visual Studio 2022. Install the **Desktop development with C++** workload and, on the **Individual Components** tab, the **C++ MFC** component (`Microsoft.VisualStudio.Component.VC.ATLMFC`). |
+| Visual Studio 2022 or later | CI builds with Visual Studio 2022. Install the **Desktop development with C++** workload. For the Date and Shipedit tools, also select the **C++ MFC** component (`Microsoft.VisualStudio.Component.VC.ATLMFC`) on the **Individual Components** tab; without it those two tools are skipped with a warning. |
 | CMake 3.21 or later, and Ninja | The preset file format needs CMake 3.21. Both are included in Visual Studio's **C++ CMake tools for Windows** component; standalone installs also work if they are on `PATH`. |
 | Git | Needed to clone the repository and to fetch dependencies during the first configure. |
-| DirectX SDK (June 2010) | Needed only for the D3D9 graphics client, which is built by default. |
+| DirectX SDK (June 2010) | Required. The D3D9 graphics client needs it, and the build does not work without that client. |
 
 ### DirectX SDK
 
@@ -17,15 +17,13 @@ Download the [DirectX SDK (June 2010)](https://www.microsoft.com/en-us/download/
 
 If the installer fails with an S1023 error, this is a known bug. The files are usually still extracted to `C:\Program Files (x86)\Microsoft DirectX SDK (June 2010)`.
 
-`cmake/FindDXSDK.cmake` looks for `Include/d3dx9.h` under the SDK root, in this order:
+`cmake/FindDXSDK.cmake` resolves the SDK root in this order:
 
-1. The `DXSDK_DIR` CMake cache entry, set with `-DDXSDK_DIR=<path>`.
-2. The default install path, `C:/Program Files (x86)/Microsoft DirectX SDK (June 2010)`.
-3. The `DXSDK_DIR` environment variable, which the SDK installer sets.
+1. A `DXSDK_DIR` value already in the CMake cache, for example from `-DDXSDK_DIR=<path>`, is used as given, without a check. Point it at the SDK root.
+2. The default install path, `C:/Program Files (x86)/Microsoft DirectX SDK (June 2010)`, if it contains `Include/d3dx9.h`.
+3. The `DXSDK_DIR` environment variable, which the SDK installer sets, if it points to a folder that contains `Include/d3dx9.h`.
 
 CMake caches the result, so pass `-DDXSDK_DIR=<path>` to point an existing build directory at a different SDK.
-
-To build without the SDK, pass `-DORBITER_BUILD_D3D9CLIENT=OFF`. That skips the D3D9 client, the only graphics client in the repository.
 
 ## Getting the source
 
@@ -34,9 +32,9 @@ git clone https://github.com/OrbiterXR/orbiter-xr.git
 cd orbiter-xr
 ```
 
-The clone is large (about 600 MB). The repository has no Git submodules, so do not use `--recursive`.
+The clone is large (about 600 MB). The repository has no Git submodules, so `--recursive` is not needed.
 
-The first configure needs network access. CMake `FetchContent` downloads Lua, zlib, Dear ImGui, ImPlot and Tracy from GitHub, plus Catch2 when `ORBITER_MAKE_TESTS` is `ON`. The sources land in the `_deps` folder of the build directory, so a new build directory downloads them again.
+The first configure needs network access. CMake `FetchContent` downloads Lua, zlib, Dear ImGui, ImPlot and Tracy from GitHub, plus Catch2 when `ORBITER_MAKE_TESTS` is `ON`. The sources land in the `_deps` folder of the build directory, so a new build directory downloads them again. The `windows-x64-tracy` preset also downloads the Tracy profiler's own dependencies during the build.
 
 ## Configure, build and test
 
@@ -50,7 +48,7 @@ ctest --preset windows-x64-debug
 
 Visual Studio can also open the repository folder: it reads `CMakePresets.json` and lists the presets as configurations.
 
-Every preset configures with Ninja and `cl`, builds in `out/build/<preset>`, and sets `ORBITER_MAKE_DOC=OFF`.
+Every `windows-x64-*` preset configures with Ninja and `cl`, builds in `out/build/<preset>`, and sets `ORBITER_MAKE_DOC=OFF`.
 
 | Preset | Configuration | Build and test presets | Use |
 | --- | --- | --- | --- |
@@ -59,11 +57,11 @@ Every preset configures with Ninja and `cl`, builds in `out/build/<preset>`, and
 | `windows-x64-asan` | Debug with `ORBITER_SANITIZER=address` | yes | AddressSanitizer runs. Needs the **C++ AddressSanitizer** component (`Microsoft.VisualStudio.Component.VC.ASAN`). |
 | `windows-x64-tracy` | Release with `ORBITER_TRACY_PROFILER=ON` | no, configure only | Profiling with Tracy. Build with `cmake --build out/build/windows-x64-tracy` and test with `ctest --test-dir out/build/windows-x64-tracy`. |
 
-Pass extra options with `-D` on the configure command, for example `cmake --preset windows-x64-release -DORBITER_BUILD_D3D9CLIENT=OFF`.
+Pass extra options with `-D` on the configure command, for example `cmake --preset windows-x64-release -DORBITER_MAKE_TESTS=OFF`.
 
 ## Build tree and install
 
-`out/build/<preset>` is a runnable tree: it holds `Orbiter.exe`, the modules, and the asset folders copied from the source tree. Edit the source copies, never the copies under `out/`.
+`out/build/<preset>` is a runnable tree once the [SPICE kernels](#spice-kernels) are in place: it holds `Orbiter.exe`, the modules, and the asset folders copied from the source tree. Edit the source copies, never the copies under `out/`.
 
 To lay out a release tree, install it:
 
@@ -77,7 +75,7 @@ The files go into `out/install/Orbiter`. Without `--prefix`, the install goes to
 
 | Option | Default | Effect |
 | --- | --- | --- |
-| `ORBITER_BUILD_D3D9CLIENT` | `ON` | Builds the D3D9 graphics client. Needs the DirectX SDK. |
+| `ORBITER_BUILD_D3D9CLIENT` | `ON` | Builds the D3D9 graphics client; needs the DirectX SDK. Keep it `ON`: with `OFF` the build currently fails, because the Lua interpreter includes `gcCoreAPI.h`, which only the D3D9 client project generates. |
 | `ORBITER_BUILD_XRSOUND` | `ON` | Builds the XRSound module, which adds sound. |
 | `ORBITER_MAKE_DOC` | `OFF` | Builds the documentation; see [Building documentation](#building-documentation). |
 | `ORBITER_MAKE_TESTS` | `ON` | Builds the unit tests that `ctest` runs. Fetches Catch2. |
@@ -100,37 +98,38 @@ cmake --preset windows-x64-debug -DORBITER_PLANET_TEXTURE_INSTALL_DIR=C:/Orbiter
 
 Other ways to set the folder:
 
-- Set the `ORBITER_PLANET_TEXTURE_INSTALL_DIR` environment variable before configuring, for example with `setx`. It takes precedence over `-D`.
-- Edit the `PlanetTexDir` entry in `Orbiter.cfg` after building.
+- Set the `ORBITER_PLANET_TEXTURE_INSTALL_DIR` environment variable before configuring. It takes precedence over `-D`. `setx` does not change the current prompt, so open a new one afterwards.
+- Add or edit `PlanetTexDir = <path>` in the build tree's `Orbiter.cfg`. A default build has no such entry.
 
 When the folder differs from the default, configure writes `Orbiter.cfg` with `PlanetTexDir` into the build tree, and `cmake --install` copies that file into the install tree.
 
 ## SPICE kernels
 
-The SPICE celestial-body modules load kernels from the `Kernels` folder at runtime, for example `Kernels\orbiter.bsp`. The repository's `Kernels` folder holds only the small kernel files. The release workflow downloads the rest and extracts both archives into the packaged `Kernels` folder. A local build does not do this.
+Running Orbiter from a source build requires the SPICE kernels. Every body in the solar system uses the `spice` celestial-body module (`spice.dll`), configured by `Src/Celbody/SPICE/Config/*.cfg`, and `Sun.cfg` loads `Kernels\orbiter.bsp`. When a kernel fails to load, `spice.dll` shows an error and Orbiter exits. The build and `ctest` do not need the kernels.
 
-To run a source build with the SPICE bodies, download these 7-zip archives (`Kernels.7z` is over 1 GB) and extract both into the `Kernels` folder next to `Orbiter.exe`:
+The repository's `Kernels` folder holds only the small kernel files; `orbiter.bsp` is not among them. CI builds that publish artifacts (the release and manual PR build workflows) download the rest and extract both archives into the packaged `Kernels` folder. A local build does not do this.
+
+For a source build, download these 7-zip archives (`Kernels.7z` is over 1 GB) and extract both into the `Kernels` folder next to `Orbiter.exe`:
 
 - https://cdn.openorbiter.space/spice/Kernels.7z
 - https://cdn.openorbiter.space/spice/Textures.7z
 
 ## Building documentation
 
-Pass `-DORBITER_MAKE_DOC=ON` at configure time. The documentation is built as part of the normal build, so install every tool below first. Configure stops when Doxygen, pandoc or `xelatex` is missing.
+Pass `-DORBITER_MAKE_DOC=ON` at configure time. The documentation is built as part of the normal build, so install every tool below first. Configure stops when Doxygen is missing, and, while `ORBITER_BUILD_XRSOUND` is `ON`, when pandoc or `xelatex` is missing.
 
 | Output | Tools |
 | --- | --- |
 | User Manual, Technical Reference and Developer Manual (PDF) | LaTeX with `pdflatex` and `bibtex`, for example [MiKTeX](https://miktex.org/download). |
-| XRSound User Manual (PDF) | [pandoc](https://pandoc.org/installing.html) and `xelatex`. Set `XRSOUND_PDF_ENGINE` to use another XeLaTeX-compatible engine. |
-| SDK API reference (CHM, and PDF when LaTeX is found) | [Doxygen](https://www.doxygen.nl/index.html) and HTML Help Workshop for the CHM; the PDF also needs LaTeX with `pdflatex` and `makeindex`. |
-| Orbiter help and scenario descriptions (CHM) | HTML Help Workshop (`hhc.exe`), normally in `C:\Program Files (x86)\HTML Help Workshop`. |
+| XRSound User Manual (PDF), built only while `ORBITER_BUILD_XRSOUND` is `ON` | [pandoc](https://pandoc.org/installing.html) and `xelatex`. Set `XRSOUND_PDF_ENGINE` to use another XeLaTeX-compatible engine. |
+| SDK API reference (CHM and PDF) | [Doxygen](https://www.doxygen.nl/index.html) and HTML Help Workshop for the CHM; LaTeX with `pdflatex` and `makeindex` for the PDF. Without LaTeX the build skips the PDF, but `cmake --install` still expects it. |
+| Orbiter help, scenario descriptions, vessel and plugin help, and the Lua script reference (CHM) | HTML Help Workshop (`hhc.exe`), normally in `C:\Program Files (x86)\HTML Help Workshop`. |
 
-CMake finds `pdflatex`, `bibtex` and `makeindex` on `PATH` or in the usual MiKTeX folders, but finds `xelatex` on `PATH` only. With MiKTeX, make sure its `miktex\bin\x64` folder is on `PATH`; CI adds `C:\Program Files\MiKTeX\miktex\bin\x64`.
+CMake finds `pdflatex`, `bibtex` and `makeindex` on `PATH` or in the usual MiKTeX folders, but finds `xelatex` on `PATH` only. With MiKTeX, put its `miktex\bin\x64` folder on `PATH`; CI adds `C:\Program Files\MiKTeX\miktex\bin\x64`. The manuals use the `NotoSansMono-TLF` font family, which CI gets from the MiKTeX `noto` package: let MiKTeX install missing packages on the fly, or install `noto` first.
 
 The CMake files already run LaTeX and HTML Help steps one at a time. If a documentation step still fails, repeat the build with `--jobs 1`.
 
 ## Troubleshooting
 
-- **`cl` or Ninja not found at configure time:** start from an x64 Native Tools Command Prompt for Visual Studio, not a plain shell.
-- **`DirectX SDK not found`:** set `DXSDK_DIR` or pass `-DDXSDK_DIR=<path>`, or pass `-DORBITER_BUILD_D3D9CLIENT=OFF`.
-- **Dependency download fails during configure:** check network access and that `git` is on `PATH`, then configure again.
+- **`DirectX SDK not found` at configure time:** see [DirectX SDK](#directx-sdk).
+- **`spice.dll: <body> - Couldn't load kernel`, then Orbiter exits:** the SPICE kernels are missing; see [SPICE kernels](#spice-kernels).

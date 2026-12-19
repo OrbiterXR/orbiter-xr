@@ -18,7 +18,7 @@ For more spacecraft, scenery, and scenarios, browse the [Orbiter Forum add-on di
 
 ## Quickstart
 
-Building from source needs Visual Studio 2022 or later with the **Desktop development with C++** workload and the **C++ MFC** component, plus the DirectX SDK (June 2010).
+Building from source needs Visual Studio 2022 or later with the **Desktop development with C++** workload, plus the DirectX SDK (June 2010).
 
 ```bat
 git clone https://github.com/OrbiterXR/orbiter-xr.git
