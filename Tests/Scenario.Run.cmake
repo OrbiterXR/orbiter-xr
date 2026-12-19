@@ -34,8 +34,8 @@ if(NOT EXISTS Kernels/orbiter.bsp)
 endif()
 
 # Stay below the ctest TIMEOUT so that this script, not ctest, ends a hung Orbiter and its
-# message below shows up in the output. Orbiter has to be stopped explicitly: a script that
-# fails to exit leaves a window open on the desktop.
+# message below shows up in the output. Orbiter has to be stopped explicitly, otherwise a script
+# that fails to exit would leave an Orbiter.exe process running.
 execute_process(
   COMMAND ${orbiter_command}
   RESULT_VARIABLE result

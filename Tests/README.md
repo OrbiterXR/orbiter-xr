@@ -33,7 +33,7 @@ Each test starts the build tree's `Orbiter.exe` with `--nographics --cfgreadonly
 - **No graphics:** `--nographics` runs Orbiter in console mode, so the tests need no GPU and no D3D9 device, whatever `Orbiter.cfg` activates. A scenario that needs a plugin loads it on request: `Scenario.XRSoundApiTest` passes `--plugin=XRSound`.
 - **SPICE kernels:** Orbiter cannot load any scenario without `Kernels\orbiter.bsp`, which is not in the repository (see "SPICE KERNEL MODULES AND ASSETS" in `COMPILE.md`). Without it the scenario tests are reported as skipped, not failed.
 - **Planet textures:** not needed, because no graphics client is attached.
-- **Audio:** `Scenario.XRSoundApiTest` plays a short sound through XRSound, so it needs an audio device. Run it with `-R XRSoundApiTest`; the manual in-Orbiter suite is described in `Sound\XRSound\tests\README.md`.
+- **Audio:** `Scenario.XRSoundApiTest` plays a short sound through XRSound, which is audible on a machine with an audio device. It does not require one: miniaudio's last-resort null backend is enabled, and the test passes on CI runners. It checks the Lua bindings only; the manual in-Orbiter suite is described in `Sound\XRSound\tests\README.md`.
 - **Failures:** when a test fails, the end of `Orbiter.log` from the build tree is printed with the ctest output.
 - **One at a time:** the tests share `Orbiter.log` and the other files in the build root, so they never run concurrently.
 - **Hung scripts:** do not add `--maxframes`, `--maxsystime` or `--maxsimtime` to a script test. Reaching one of those limits ends the session with code 0, so a script that died without calling `oapi.exit()` would pass. The 60-second ctest timeout fails it instead.

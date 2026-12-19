@@ -1,6 +1,6 @@
 # XRSound API test (manual)
 
-`XRSoundApiTest` is an Orbiter plugin that calls the XRSound API the way an add-on does and checks every result. Run it by hand after a change to XRSound. The plugin is always built, but the scenario is not run by CI: it needs a running Orbiter, real vessels, real simulation frames, and a sound engine. The Lua binding checks are separate in `Script/Tests/XRSoundApiTest.lua`.
+`XRSoundApiTest` is an Orbiter plugin that calls the XRSound API the way an add-on does and checks every result. Run it by hand after a change to XRSound. The plugin is always built, but the scenario is not run by CI: it needs a running Orbiter, real vessels, real simulation frames, and a sound engine. The Lua binding checks are separate: `Script/Tests/XRSoundApiTest.lua` runs under ctest as `Scenario.XRSoundApiTest`.
 
 It checks:
 
