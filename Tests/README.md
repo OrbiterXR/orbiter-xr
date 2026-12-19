@@ -18,3 +18,22 @@ Lua script must:
 1. Ensure test runs for limited time (under 60 seconds)
 1. Call oapi.exit(code) when test is finished, pass non-zero return code in case of failed test, and 0 - if all tests are successful
 1. Print information about execution using oapi.write_log
+
+### Running them
+
+`ctest` runs every scenario in `Scenarios\Tests` as `Scenario.<name>`, plus `Scenario.SanityCheck`, which starts a stock scenario for 60 frames. All of them carry the ctest label `scenario`:
+
+```
+ctest --preset windows-x64-debug -L scenario     # only the scenario tests
+ctest --preset windows-x64-debug -LE scenario    # everything else
+```
+
+Each test starts the build tree's `Orbiter.exe` with `--nographics --cfgreadonly --scenariox=<scenario>`, through `Scenario.Run.cmake`. The test passes when Orbiter exits with code 0, which `oapi.exit(0)` does.
+
+- **No graphics:** `--nographics` runs Orbiter in console mode, so the tests need no GPU and no D3D9 device, whatever `Orbiter.cfg` activates. A scenario that needs a plugin loads it on request: `Scenario.XRSoundApiTest` passes `--plugin=XRSound`.
+- **SPICE kernels:** Orbiter cannot load any scenario without `Kernels\orbiter.bsp`, which is not in the repository (see "SPICE KERNEL MODULES AND ASSETS" in `COMPILE.md`). Without it the scenario tests are reported as skipped, not failed.
+- **Planet textures:** not needed, because no graphics client is attached.
+- **Audio:** `Scenario.XRSoundApiTest` plays a short sound through XRSound, so it needs an audio device. Run it with `-R XRSoundApiTest`; the manual in-Orbiter suite is described in `Sound\XRSound\tests\README.md`.
+- **Failures:** when a test fails, the end of `Orbiter.log` from the build tree is printed with the ctest output.
+- **One at a time:** the tests share `Orbiter.log` and the other files in the build root, so they never run concurrently.
+- **Hung scripts:** do not add `--maxframes`, `--maxsystime` or `--maxsimtime` to a script test. Reaching one of those limits ends the session with code 0, so a script that died without calling `oapi.exit()` would pass. The 60-second ctest timeout fails it instead.

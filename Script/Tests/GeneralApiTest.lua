@@ -10,8 +10,9 @@ end
 function assert(cond)
 	if cond == false then
 		add_line(" - FAILED!")
-		error("Assertion failed\n"..debug.traceback())
-        oapi.exit(1)
+		add_line("Assertion failed\n"..debug.traceback())
+		-- error() would only be logged and leave the session running until ctest times out
+		oapi.exit(1)
 	end
 end
 
@@ -358,9 +359,11 @@ pass()
 
 add_line("Test: planet status")
 
+-- The rotation expectations below are the ITRF93 values in the SPICE Earth.cfg: SidRotPeriod 86164.09983257859 s
+-- and Obliquity 0.40910170503368837 rad. The VSOP87 Earth.cfg these tests were written for had 86164.10132 s and 23.43929100097 deg.
 earth = oapi.get_gbody("Earth")
-assert(almost_equal(oapi.get_planetperiod(earth), 86164.10132))
-assert(almost_equal(oapi.get_planetobliquity(earth)/math.pi*180,23.43929100097))
+assert(almost_equal(oapi.get_planetperiod(earth), 86164.09983257859))
+assert(almost_equal(oapi.get_planetobliquity(earth)/math.pi*180,23.439801090036))
 assert(oapi.planet_hasatmosphere(earth))
 
 atm1 = oapi.get_planetatmparams(earth,oapi.get_size(earth))
@@ -388,7 +391,7 @@ assert(gv.z == 0)
 gv = oapi.get_groundvector(earth,0,0,2)
 assert(gv.x == 0)
 assert(gv.y == 0)
-assert(almost_equal(gv.z, 464.58137217991))
+assert(almost_equal(gv.z, 464.58138019982))
 
 -- tangential speed at the pole
 gv = oapi.get_groundvector(earth,0,math.pi/2,2)

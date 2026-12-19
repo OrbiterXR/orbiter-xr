@@ -14,8 +14,9 @@ end
 function assert(cond)
 	if cond == false then
 		add_line(" - FAILED!")
-		error("Assertion failed\n"..debug.traceback())
-        oapi.exit(1)
+		add_line("Assertion failed\n"..debug.traceback())
+		-- error() would only be logged and leave the session running until ctest times out
+		oapi.exit(1)
 	end
 end
 
