@@ -65,6 +65,10 @@ set_target_properties(tileedit
 	WIN32_EXECUTABLE true
 )
 
+# The sources call min() and max() unqualified and rely on the <windows.h> macros,
+# which the project-wide /DNOMINMAX suppresses. The later of /D and /U wins.
+target_compile_options(tileedit PRIVATE /UNOMINMAX)
+
 # deploy the Qt libraries
 add_custom_command(TARGET tileedit
 	POST_BUILD
@@ -73,17 +77,9 @@ add_custom_command(TARGET tileedit
 	COMMAND ${Qt5_DIR}/../../../bin/windeployqt ${CMAKE_CURRENT_BINARY_DIR}/tmp/$<TARGET_FILE_NAME:tileedit>
 )
 
-# Installation - this is currently skipped
-
-install(TARGETS
-	tileedit
-	RUNTIME
-	DESTINATION ${INSTALLDIR}
-)
-# install all dlls that windeployqt has dropped in the build dir
-file(GLOB QT_DEPLOY_DLL
-	${CMAKE_CURRENT_BINARY_DIR}/tmp/*.dll
-)
-install(FILES ${QT_DEPLOY_DLL}
-	DESTINATION ${INSTALLDIR}
+# Installation: tmp holds tileedit.exe together with everything windeployqt dropped next to it.
+# The directory only exists after the build, so it must not be globbed at configure time.
+install(DIRECTORY
+	${CMAKE_CURRENT_BINARY_DIR}/tmp/
+	DESTINATION ${ORBITER_INSTALL_UTILS_DIR}
 )

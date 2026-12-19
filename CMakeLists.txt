@@ -106,14 +106,6 @@ find_package(HTMLHelp)
 find_package(LATEX)
 find_package(MFC)
 
-# We don't query Qt with find_package because we need the 64-bit version here
-set(Qt5_x64_DIR
-	"Qt5_x64_DIR_NOTFOUND"
-	CACHE
-	PATH
-	"Qt5-x64 installation path."
-)
-
 if(MSVC)
   add_compile_options(/we4311 /DNOMINMAX)
   add_link_options("/NODEFAULTLIB:\"LIBCMTD\"")

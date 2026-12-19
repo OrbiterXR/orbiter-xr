@@ -3,4 +3,4 @@
 Standalone developer tools, installed to `Utils/`.
 
 - `meshc` also runs during the build to generate mesh resource headers (for example `/Src/Vessel/Atlantis`), so a broken `meshc` breaks the build.
-- `plsplit` and `tileedit/qt` are separate CMake projects driven by `ExternalProject_Add`; `tileedit` needs Qt5 (`Qt5_x64_DIR`).
+- `tileedit/qt` is built only when Qt5 is found; put a Qt5 installation on `CMAKE_PREFIX_PATH` (or set `Qt5_DIR`) to enable it. CI does not install Qt5, so CI never builds it.
