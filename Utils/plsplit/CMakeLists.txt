@@ -1,10 +1,6 @@
 # Copyright (c) Martin Schweiger
 # Licensed under the MIT License
 
-cmake_minimum_required(VERSION 3.15)
-
-project (plsplit VERSION 2021.1)
-
 add_executable(plsplit
 	plsplit.cpp
 )
@@ -21,13 +17,12 @@ add_custom_command(
 	COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_CURRENT_SOURCE_DIR}/DxTex.exe ${CMAKE_CURRENT_BINARY_DIR}
 )
 
-# Installation - this is currently skipped
-
+# Installation
 install(TARGETS
 	plsplit
 	RUNTIME
-	DESTINATION ${INSTALLDIR}
+  DESTINATION ${ORBITER_INSTALL_UTILS_DIR}
 )
 install(FILES DxTex.exe
-	DESTINATION ${INSTALLDIR}
+  DESTINATION ${ORBITER_INSTALL_UTILS_DIR}
 )
