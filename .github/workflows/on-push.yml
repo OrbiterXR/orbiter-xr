@@ -4,11 +4,35 @@ on:
   push:
     branches:
       - main
-    paths-ignore: [ 'Doc/**', 'Flights/**', 'Html/**', 'Images/**', 'Localdoc/**', 'Scenarios/**', 'Textures/**', 'Textures2/**']
+    # The same folders as before are ignored, except Scenarios/Tests: the scenario tests run those
+    # scenarios under ctest, so a change to one has to trigger the build. paths-ignore cannot
+    # express that; with paths, the last pattern that matches a file decides.
+    paths:
+      - '**'
+      - '!Doc/**'
+      - '!Flights/**'
+      - '!Html/**'
+      - '!Images/**'
+      - '!Localdoc/**'
+      - '!Scenarios/**'
+      - '!Textures/**'
+      - '!Textures2/**'
+      - 'Scenarios/Tests/**'
   pull_request:
     branches:
       - main
-    paths-ignore: [ 'Doc/**', 'Flights/**', 'Html/**', 'Images/**', 'Localdoc/**', 'Scenarios/**', 'Textures/**', 'Textures2/**']
+    # See the push trigger above
+    paths:
+      - '**'
+      - '!Doc/**'
+      - '!Flights/**'
+      - '!Html/**'
+      - '!Images/**'
+      - '!Localdoc/**'
+      - '!Scenarios/**'
+      - '!Textures/**'
+      - '!Textures2/**'
+      - 'Scenarios/Tests/**'
 
 jobs:
   build:

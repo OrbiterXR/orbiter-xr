@@ -8,10 +8,12 @@ function add_line(line)
 end
 
 function assert(cond)
-	if cond == false then
+	-- "not cond", not "cond == false": a nil from a failed call must fail the test too
+	if not cond then
 		add_line(" - FAILED!")
-		error("Assertion failed\n"..debug.traceback())
-        oapi.exit(1)
+		add_line("Assertion failed\n"..debug.traceback())
+		-- error() would only be logged and leave the session running until ctest times out
+		oapi.exit(1)
 	end
 end
 
@@ -20,15 +22,14 @@ function pass()
 end
 
 
--- float comparison
+-- float comparison of a measured value a against the expected value b, within 1e-10 of b in both
+-- directions (a one-sided a/b < 1 + 1e-10 accepts any a below b)
 function almost_equal(a,b)
-	if a==0 and b==0 then
-		return true
-	end
 	if b==0 then
+		-- no relative tolerance around 0, so use an absolute one
 		return math.abs(a) < 0.000000001
 	end
-	return math.abs(a/b) < 1.0000000001 
+	return math.abs(a - b) <= 1e-10 * math.abs(b)
 end
 
 -- ---------------------------------------------------
@@ -358,9 +359,11 @@ pass()
 
 add_line("Test: planet status")
 
+-- The rotation expectations below are the ITRF93 values in the SPICE Earth.cfg: SidRotPeriod 86164.09983257859 s
+-- and Obliquity 0.40910170503368837 rad. The VSOP87 Earth.cfg these tests were written for had 86164.10132 s and 23.43929100097 deg.
 earth = oapi.get_gbody("Earth")
-assert(almost_equal(oapi.get_planetperiod(earth), 86164.10132))
-assert(almost_equal(oapi.get_planetobliquity(earth)/math.pi*180,23.43929100097))
+assert(almost_equal(oapi.get_planetperiod(earth), 86164.09983257859))
+assert(almost_equal(oapi.get_planetobliquity(earth)/math.pi*180,23.439801090036))
 assert(oapi.planet_hasatmosphere(earth))
 
 atm1 = oapi.get_planetatmparams(earth,oapi.get_size(earth))
@@ -388,7 +391,7 @@ assert(gv.z == 0)
 gv = oapi.get_groundvector(earth,0,0,2)
 assert(gv.x == 0)
 assert(gv.y == 0)
-assert(almost_equal(gv.z, 464.58137217991))
+assert(almost_equal(gv.z, 464.58138019982))
 
 -- tangential speed at the pole
 gv = oapi.get_groundvector(earth,0,math.pi/2,2)
