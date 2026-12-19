@@ -124,8 +124,9 @@ jobs:
       shell: cmd
       run: |
         mkdir "${{ github.workspace }}/SPICE"
-        curl -L https://cdn.openorbiter.space/spice/Kernels.7z -o "${{ github.workspace }}/SPICE/Kernels.7z"
-        curl -L https://cdn.openorbiter.space/spice/Textures.7z -o "${{ github.workspace }}/SPICE/Textures.7z"
+        rem -f: an HTTP error must fail the step, not leave an error page in the cache as the archive
+        curl -fL --retry 3 https://cdn.openorbiter.space/spice/Kernels.7z -o "${{ github.workspace }}/SPICE/Kernels.7z" || exit /b 1
+        curl -fL --retry 3 https://cdn.openorbiter.space/spice/Textures.7z -o "${{ github.workspace }}/SPICE/Textures.7z" || exit /b 1
         dir /S /B "${{ github.workspace }}/SPICE"
 
     # sccache cannot cache /Zi compiles (shared PDB), so Debug objects embed debug info (/Z7) instead
@@ -153,7 +154,7 @@ jobs:
     - name: Extract SPICE kernels for scenario tests
       shell: cmd
       run: |
-        7z x "${{ github.workspace }}/SPICE/Kernels.7z" -o"${{ github.workspace }}/out/build/windows-x64-${{ inputs.configuration }}/Kernels" -y
+        7z x "${{ github.workspace }}/SPICE/Kernels.7z" -o"${{ github.workspace }}/out/build/windows-x64-${{ inputs.configuration }}/Kernels" -y || exit /b 1
         if not exist "${{ github.workspace }}\out\build\windows-x64-${{ inputs.configuration }}\Kernels\orbiter.bsp" exit /b 1
 
     - name: Test
