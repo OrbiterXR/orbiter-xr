@@ -648,7 +648,7 @@ int Base::OccupyPad (Vessel *vessel, int pad, bool forcepad)
 	DWORD i;
 
 	if (forcepad) {
-		if (pad < 0) return -1;
+		if (pad < 0 || (DWORD)pad >= npad) return -1;
 		if (lspec[pad].status == 0) padfree--;
 		lspec[pad].status = 1;
 		lspec[pad].vessel = vessel;
