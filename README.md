@@ -16,43 +16,24 @@ OrbiterXR requires 64-bit Windows and an x64 processor.
 
 For more spacecraft, scenery, and scenarios, browse the [Orbiter Forum add-on directory](https://www.orbiter-forum.com/resources/).
 
-## Building from source
+## Quickstart
 
-Clone the OrbiterXR repository with its submodules:
-
-```bash
-git clone --recursive https://github.com/OrbiterXR/orbiter-xr.git
-```
-
-Or, using SSH:
-
-```bash
-git clone --recursive git@github.com:OrbiterXR/orbiter-xr.git
-```
-
-We build OrbiterXR with Visual Studio 2026 (MSVC), CMake, and Ninja. In the Visual Studio Installer, select **Desktop development with C++** and the **C++ MFC** component. You'll also need the **DirectX SDK (June 2010)**. See [COMPILE.md](./COMPILE.md) for setup details and the optional tools used to build the documentation.
-
-From an **x64 Native Tools Command Prompt for Visual Studio**, configure and build with an x64 preset:
+Building from source needs Visual Studio 2022 or later with the **Desktop development with C++** workload and the **C++ MFC** component, plus the DirectX SDK (June 2010).
 
 ```bat
+git clone https://github.com/OrbiterXR/orbiter-xr.git
 cd orbiter-xr
+```
+
+Then, from an **x64 Native Tools Command Prompt for Visual Studio**:
+
+```bat
 cmake --preset windows-x64-debug
 cmake --build --preset windows-x64-debug
+ctest --preset windows-x64-debug
 ```
 
-For a release build, use `windows-x64-release` in both commands.
-
-### Using planetary textures with a source build
-
-Your source build can use the `Textures` folder from an existing installation. If this is your first install, follow the [installation steps above](#installation) to get the planetary textures. Keep the simulator installation and your Git checkout in separate directories.
-
-For example, if you installed OrbiterXR in `C:\OrbiterXR`, configure your build with:
-
-```bat
-cmake --preset windows-x64-debug -DORBITER_PLANET_TEXTURE_INSTALL_DIR=C:/OrbiterXR/Textures
-```
-
-You can also set the `ORBITER_PLANET_TEXTURE_INSTALL_DIR` environment variable before configuring CMake, or set `PlanetTexDir` in `Orbiter.cfg` after building.
+See [COMPILE.md](./COMPILE.md) for prerequisites, build options, planetary textures, and troubleshooting.
 
 ## Help and discussions
 
