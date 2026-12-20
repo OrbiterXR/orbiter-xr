@@ -233,7 +233,7 @@ set_tests_properties(Scenario.ExitCodeIsPropagated PROPERTIES
 )
 
 # Real simulator tests require an explicitly selected disposable Debug installation.
-foreach(case IN ITEMS 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 reload)
+foreach(case IN ITEMS 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 reload)
   add_test(NAME "ScenarioBase.${case}"
     COMMAND "${CMAKE_COMMAND}" "-DCASE=${case}" -P "${CMAKE_CURRENT_SOURCE_DIR}/ScenarioBaseIntegration.cmake")
   set_tests_properties("ScenarioBase.${case}" PROPERTIES

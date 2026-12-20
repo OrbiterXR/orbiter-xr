@@ -648,7 +648,12 @@ int Base::OccupyPad (Vessel *vessel, int pad, bool forcepad)
 	DWORD i;
 
 	if (forcepad) {
-		if (pad < 0 || (DWORD)pad >= npad) return -1;
+		if (pad < 0 || (DWORD)pad >= npad) {
+			if (pad != -1)
+				LOGOUT_WARN("Invalid landing pad %lld for vessel %s at base %s on body %s; ignoring pad assignment.",
+					(long long)pad + 1, vessel->Name(), Name(), RefPlanet()->Name());
+			return -1;
+		}
 		if (lspec[pad].status == 0) padfree--;
 		lspec[pad].status = 1;
 		lspec[pad].vessel = vessel;

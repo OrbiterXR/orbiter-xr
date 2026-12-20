@@ -1963,11 +1963,6 @@ private:
 
 namespace scenario_base_policy {
 
-inline void ResetLandedPosition(double &longitude, double &latitude)
-{
-	longitude = latitude = 0;
-}
-
 // Keep the previous position if the scenario supplies an incomplete pair.
 inline bool ReadPosition(const char *text, double &longitude, double &latitude)
 {
@@ -1980,11 +1975,6 @@ inline bool ReadPosition(const char *text, double &longitude, double &latitude)
 	return true;
 }
 
-inline void ClearMissingBase(void *&base, int &port)
-{
-	base = nullptr;
-	port = -1;
-}
 
 }
 

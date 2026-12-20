@@ -46,7 +46,6 @@ bool Vessel::ParseScenarioLine (char *line, VESSELSTATUS &vs)
 		if (!_strnicmp (line, "LANDED", 6)) {
 			vs.rbody = (OBJHANDLE)g_psys->GetGravObj (trim_string (line+6));
 			vs.status = 1;
-			scenario_base_policy::ResetLandedPosition(vs.vdata[0].x, vs.vdata[0].y);
 			vs.vdata[0].z = 0.0f; // default when landed
 		} else if (!_strnicmp (line, "ORBITING", 8)) {
 			vs.rbody = (OBJHANDLE)g_psys->GetGravObj (trim_string (line+8));
@@ -62,7 +61,8 @@ bool Vessel::ParseScenarioLine (char *line, VESSELSTATUS &vs)
 				? ((Planet*)vs.rbody)->GetBase (trim_string(cbuf)) : nullptr;
 			if (!base) {
 				LOGOUT_WARN("Scenario warning for vessel %s: base '%s' not found on body '%s'; ignoring BASE entry.", name.c_str(), trim_string(cbuf), vs.rbody ? ((Body*)vs.rbody)->Name() : "(unknown)");
-				scenario_base_policy::ClearMissingBase(vs.base, vs.port);
+				vs.base = nullptr;
+				vs.port = -1;
 				return true;
 			}
 			vs.base = (OBJHANDLE)base;
@@ -186,7 +186,8 @@ bool Vessel::ParseScenarioLine2 (char *line, void *status)
 				? ((Planet*)vs->rbody)->GetBase (trim_string(cbuf)) : nullptr;
 			if (!base) {
 				LOGOUT_WARN("Scenario warning for vessel %s: base '%s' not found on body '%s'; ignoring BASE entry.", name.c_str(), trim_string(cbuf), vs->rbody ? ((Body*)vs->rbody)->Name() : "(unknown)");
-				scenario_base_policy::ClearMissingBase(vs->base, vs->port);
+				vs->base = nullptr;
+				vs->port = -1;
 				return true;
 			}
 			vs->base = (OBJHANDLE)base;

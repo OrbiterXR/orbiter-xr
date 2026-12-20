@@ -47,3 +47,8 @@ record. The legacy test loads the noninstalled ScenarioBaseLegacySpec plugin
 with case 05 and checks six API calls with seeded status, including missing,
 partial, before/after, zero, and last-valid positions. The assertions test
 checks the shared line patterns against complete and incomplete values.
+
+15 requests an out-of-range lunar pad and checks for one warning and an
+off-pad saved position. 16 uses an unsuffixed base as a silent off-pad control.
+The legacy API fixture also checks that STATUS preserves seeded coordinates,
+and that an invalid BASE clears a previously assigned base and port.

@@ -1,5 +1,4 @@
 // Copyright (c) Martin Schweiger
-// Copyright (c) OrbiterXR contributors
 // Licensed under the MIT License
 
 // =======================================================================
@@ -229,14 +228,5 @@ private:
 	void ScanObjectMeshes () const;
 	// Import object meshes from individual base objects
 };
-
-namespace scenario_base_policy {
-
-inline bool SameBody(const void *baseBody, const void *landedBody)
-{
-	return baseBody && landedBody && baseBody == landedBody;
-}
-
-}
 
 #endif // !__BASE_H
