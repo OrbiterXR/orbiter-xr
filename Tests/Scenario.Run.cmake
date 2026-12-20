@@ -4,12 +4,20 @@
 #
 # Run it from the build root. Registered by add_scenario_test in CMakeLists.txt.
 #
-# This is a script, not a bare Orbiter command, for two reasons:
+# This is a script, not a bare Orbiter command, for these reasons:
 # - A tree without Kernels/orbiter.bsp cannot start any scenario (the SPICE module exits). The
 #   kernels are a ~1.2 GB download that is not in the repository, so the test is skipped rather
 #   than failed.
 # - Orbiter writes to Orbiter.log, not to stdout, so on failure the end of the log is echoed to
 #   make the ctest output self-explanatory.
+# - Scenario.cfg moves the scenario folder to Testing/Scenarios, which this script fills with a
+#   fresh copy of the repository's Scenarios folder. A normal session close writes the
+#   "(Current state)" scenario there, not over the saved flight of a developer in Scenarios/.
+
+# Where Scenario.cfg points ScenarioDir, relative to the build root
+set(test_scenario_dir Testing/Scenarios)
+# Where Orbiter would save "(Current state)" if ScenarioDir stopped working
+set(saved_flight "Scenarios/(Current state).scn")
 
 # The first two arguments are cmake and -P; everything after "--" is the Orbiter command line
 set(orbiter_command)
@@ -33,6 +41,23 @@ if(NOT EXISTS Kernels/orbiter.bsp)
   return()
 endif()
 
+# A hash, or "absent": the file is the developer's, so the test only compares it and never
+# writes or removes it
+function(saved_flight_state out)
+  set(state absent)
+  if(EXISTS "${saved_flight}")
+    file(SHA256 "${saved_flight}" state)
+  endif()
+  set(${out} "${state}" PARENT_SCOPE)
+endfunction()
+saved_flight_state(saved_flight_before)
+
+# Copy from the repository, not from the Scenarios folder of the build tree: that one is only as
+# current as the last build, and a developer may have changed it. Start from nothing, so that no
+# "(Current state)" or scenario of an earlier test is left over.
+file(REMOVE_RECURSE ${test_scenario_dir})
+file(COPY "${CMAKE_CURRENT_LIST_DIR}/../Scenarios/" DESTINATION ${test_scenario_dir})
+
 # Stay below the ctest TIMEOUT so that this script, not ctest, ends a hung Orbiter and its
 # message below shows up in the output. Orbiter has to be stopped explicitly, otherwise a script
 # that fails to exit would leave an Orbiter.exe process running.
@@ -45,7 +70,18 @@ execute_process(
   TIMEOUT 50
 )
 
+set(failures "")
 if(NOT result EQUAL 0)
+  string(APPEND failures "Orbiter returned: ${result}\n")
+endif()
+
+saved_flight_state(saved_flight_after)
+if(NOT saved_flight_after STREQUAL saved_flight_before)
+  string(APPEND failures "${saved_flight} was changed by this test (${saved_flight_before} before, "
+    "${saved_flight_after} after): Orbiter did not use the ScenarioDir of Scenario.cfg\n")
+endif()
+
+if(failures)
   if(EXISTS Orbiter.log)
     file(SIZE Orbiter.log log_size)
     math(EXPR tail_offset "${log_size} - 6000")
@@ -55,5 +91,5 @@ if(NOT result EQUAL 0)
     file(READ Orbiter.log log_tail OFFSET ${tail_offset})
     message("---- end of Orbiter.log ----\n${log_tail}\n----------------------------")
   endif()
-  message(FATAL_ERROR "Orbiter returned: ${result}")
+  message(FATAL_ERROR "${failures}")
 endif()

@@ -142,6 +142,8 @@ endif()
 # the configuration activates. That keeps the tests free of GPU, window and D3D9 requirements.
 # --cfgname=Scenario.cfg replaces Orbiter.cfg of the build tree, so that a developer's settings
 # cannot change a test (see the file), and --cfgreadonly keeps Orbiter from writing it back.
+# The same file moves the scenario folder out of the build tree's Scenarios folder, where a normal
+# session close would overwrite the developer's saved flight.
 # --unpaused starts the session running whatever a configuration says: a paused session would
 # stall a script that waits for simulation time.
 #
@@ -162,14 +164,15 @@ function(add_scenario_test test_name scenario)
     TIMEOUT 60
     LABELS scenario
     SKIP_REGULAR_EXPRESSION "SCENARIO TEST SKIPPED"
-    # Every Orbiter instance writes Orbiter.log in the build root and, on a normal session close,
-    # the "(Current state)" scenario in its Scenarios folder, so two of them must not run at
-    # once (ctest --parallel)
+    # Every Orbiter instance writes Orbiter.log in the build root, and Scenario.Run.cmake recreates
+    # the scenario folder Testing/Scenarios before each run, so two of them must not run at once
+    # (ctest --parallel)
     RESOURCE_LOCK orbiter_session
   )
 endfunction()
 
-# Sanity check: a stock scenario starts and runs 60 frames
+# Sanity check: a stock scenario starts and runs 60 frames. --maxframes ends the session normally,
+# so this is the test in which Orbiter saves "(Current state)".
 add_scenario_test(Scenario.SanityCheck "Delta-glider/Smack!" --maxframes=60)
 
 # One test per scenario in Scenarios/Tests
