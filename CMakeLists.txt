@@ -37,13 +37,14 @@ set(ORBITER_VERSION "" CACHE STRING
 include(OrbiterVersion)
 orbiter_resolve_version("${ORBITER_VERSION}")
 
-if(MSVC AND NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
-	set(BUILD64 0)
-	set(ARCH "x86")
-  add_link_options("/LARGEADDRESSAWARE")
-else()
-	set(BUILD64 1)
-	set(ARCH "x64")
+# Only x64 builds of the vendored libraries (SPICE, HTML Help) are kept, so a 32-bit or ARM64 MSVC
+# configure would otherwise fail much later with a confusing link error. The check reads the
+# architecture rather than the pointer size because ARM64 has 8-byte pointers too. It is MSVC-only
+# so that the winegcc (Linux) configure behaves exactly as before.
+if(MSVC AND NOT CMAKE_CXX_COMPILER_ARCHITECTURE_ID STREQUAL "x64")
+  message(FATAL_ERROR "OrbiterXR builds for x64 only, but the MSVC target architecture is "
+    "'${CMAKE_CXX_COMPILER_ARCHITECTURE_ID}'. Configure from an x64 developer shell; the "
+    "windows-x64-* presets use the compiler found on the PATH.")
 endif()
 
 # This is important for building using vs generator (jarmonik)
@@ -95,7 +96,7 @@ set(EXTERN_DIR "${CMAKE_SOURCE_DIR}/Extern")
 
 set(HTMLHELP_DIR "${EXTERN_DIR}/Htmlhelp")
 set(HTMLHELP_INCLUDE_DIR ${HTMLHELP_DIR}/include)
-set(HTMLHELP_LIB_DIR ${HTMLHELP_DIR}/lib-${ARCH})
+set(HTMLHELP_LIB_DIR ${HTMLHELP_DIR}/lib-x64)
 set(HTMLHELP_LIB ${HTMLHELP_LIB_DIR}/Htmlhelp.Lib)
 
 set(ORBITER_TOOL_MESHC "$<TARGET_FILE:meshc>")
@@ -105,14 +106,6 @@ find_package(OpenGL QUIET)
 find_package(HTMLHelp)
 find_package(LATEX)
 find_package(MFC)
-
-# We don't query Qt with find_package because we need the 64-bit version here
-set(Qt5_x64_DIR
-	"Qt5_x64_DIR_NOTFOUND"
-	CACHE
-	PATH
-	"Qt5-x64 installation path."
-)
 
 if(MSVC)
   add_compile_options(/we4311 /DNOMINMAX)
@@ -297,10 +290,6 @@ INSTALL(FILES ${CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS}
 	COMPONENT RuntimeLibraries
 )
 
-# readme and license
-INSTALL(FILES readme.txt
-	DESTINATION ${ORBITER_INSTALL_ROOT_DIR}
-)
 INSTALL(FILES LICENSE
 	DESTINATION ${ORBITER_INSTALL_ROOT_DIR}
 )

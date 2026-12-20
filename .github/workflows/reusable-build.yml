@@ -111,21 +111,22 @@ jobs:
          del DXSDK_Jun10.exe
          dir /S /B DXSDK
 
+    # The scenario tests in the Test step need the SPICE kernels, so every build fetches them, not only the packaged ones
     - name: Cache SPICE assets
       id:   spice-cache
       uses: actions/cache@v6
-      if: inputs.upload
       with:
         path: "${{ github.workspace }}\\SPICE"
         key: spice_assets
 
     - name: Download SPICE assets
-      if:   steps.spice-cache.outputs.cache-hit != 'true' && inputs.upload
+      if:   steps.spice-cache.outputs.cache-hit != 'true'
       shell: cmd
       run: |
         mkdir "${{ github.workspace }}/SPICE"
-        curl -L https://cdn.openorbiter.space/spice/Kernels.7z -o "${{ github.workspace }}/SPICE/Kernels.7z"
-        curl -L https://cdn.openorbiter.space/spice/Textures.7z -o "${{ github.workspace }}/SPICE/Textures.7z"
+        rem -f: an HTTP error must fail the step, not leave an error page in the cache as the archive
+        curl -fL --retry 3 https://cdn.openorbiter.space/spice/Kernels.7z -o "${{ github.workspace }}/SPICE/Kernels.7z" || exit /b 1
+        curl -fL --retry 3 https://cdn.openorbiter.space/spice/Textures.7z -o "${{ github.workspace }}/SPICE/Textures.7z" || exit /b 1
         dir /S /B "${{ github.workspace }}/SPICE"
 
     # sccache cannot cache /Zi compiles (shared PDB), so Debug objects embed debug info (/Z7) instead
@@ -147,6 +148,14 @@ jobs:
     - name: sccache stats
       if: always()
       run: sccache --show-stats
+
+    # Orbiter cannot load any scenario without Kernels/orbiter.bsp, and the scenario tests skip silently
+    # (rather than fail) when it is missing, so check that the extraction produced it
+    - name: Extract SPICE kernels for scenario tests
+      shell: cmd
+      run: |
+        7z x "${{ github.workspace }}/SPICE/Kernels.7z" -o"${{ github.workspace }}/out/build/windows-x64-${{ inputs.configuration }}/Kernels" -y || exit /b 1
+        if not exist "${{ github.workspace }}\out\build\windows-x64-${{ inputs.configuration }}\Kernels\orbiter.bsp" exit /b 1
 
     - name: Test
       run: ctest --preset windows-x64-${{ inputs.configuration }} --parallel 2

@@ -1,10 +1,6 @@
 # Copyright (c) Martin Schweiger
 # Licensed under the MIT License
 
-cmake_minimum_required(VERSION 3.15)
-
-project (plsplit VERSION 2021.1)
-
 add_executable(plsplit
 	plsplit.cpp
 )
@@ -12,22 +8,21 @@ add_executable(plsplit
 set_target_properties(plsplit
 	PROPERTIES
 	LINK_FLAGS "/SUBSYSTEM:CONSOLE"
-	RUNTIME_OUTPUT_DIRECTORY_DEBUG ${CMAKE_CURRENT_BINARY_DIR}
-	RUNTIME_OUTPUT_DIRECTORY_RELEASE ${CMAKE_CURRENT_BINARY_DIR}
 )
 
+# DxTex.exe goes next to plsplit.exe in whichever per-configuration directory the generator
+# picks. POST_BUILD, because that directory is only guaranteed to exist once plsplit is linked.
 add_custom_command(
-	TARGET plsplit PRE_BUILD
-	COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_CURRENT_SOURCE_DIR}/DxTex.exe ${CMAKE_CURRENT_BINARY_DIR}
+	TARGET plsplit POST_BUILD
+	COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_CURRENT_SOURCE_DIR}/DxTex.exe $<TARGET_FILE_DIR:plsplit>
 )
 
-# Installation - this is currently skipped
-
+# Installation
 install(TARGETS
 	plsplit
 	RUNTIME
-	DESTINATION ${INSTALLDIR}
+  DESTINATION ${ORBITER_INSTALL_UTILS_DIR}
 )
 install(FILES DxTex.exe
-	DESTINATION ${INSTALLDIR}
+  DESTINATION ${ORBITER_INSTALL_UTILS_DIR}
 )

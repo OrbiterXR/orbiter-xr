@@ -1,17 +1,15 @@
 # Copyright (c) Martin Schweiger
 # Licensed under the MIT License
 
-cmake_minimum_required(VERSION 3.15)
-
-project (tileedit VERSION 2021.1)
-
 set(FASTDXT_LIB $<TARGET_FILE:fastdxt>)
 
-find_package(Qt5 QUIET COMPONENTS Widgets Core Gui
-	HINTS ${QTDIR}
-)
+# Qt5 is optional: tileedit is only built when it is found. To enable it, add a
+# Qt5 installation to CMAKE_PREFIX_PATH (or set Qt5_DIR).
+find_package(Qt5 QUIET COMPONENTS Widgets Core Gui)
 
 if(Qt5_FOUND)
 	add_subdirectory(extern/fastdxt)
 	add_subdirectory(src)
+else()
+  message(STATUS "Qt5 not found: not building tileedit (add a Qt5 installation to CMAKE_PREFIX_PATH to enable it)")
 endif()

@@ -12,10 +12,12 @@ function add_line(line)
 end
 
 function assert(cond)
-	if cond == false then
+	-- "not cond", not "cond == false": a nil from a failed call must fail the test too
+	if not cond then
 		add_line(" - FAILED!")
-		error("Assertion failed\n"..debug.traceback())
-        oapi.exit(1)
+		add_line("Assertion failed\n"..debug.traceback())
+		-- error() would only be logged and leave the session running until ctest times out
+		oapi.exit(1)
 	end
 end
 

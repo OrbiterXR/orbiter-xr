@@ -10,7 +10,15 @@ bool ConsoleManager::IsConsoleExclusive(void) {
 
 void ConsoleManager::ShowConsole(bool show)
 {
-    HWND wnd = GetConsoleWindow();
-    if (wnd)
-        ShowWindow(wnd, show ? SW_SHOW : SW_HIDE);
+	// An inherited console belongs to the parent process, which may keep it hidden
+	// on purpose. Orbiter must not show it, as nothing would hide it again.
+	if (!IsConsoleExclusive())
+		return;
+
+	HWND wnd = GetConsoleWindow();
+	if (wnd) {
+		// Without activation, so that the console doesn't take focus from whatever
+		// the user is working in while Orbiter runs.
+		ShowWindow(wnd, show ? SW_SHOWNOACTIVATE : SW_HIDE);
+	}
 }

@@ -123,7 +123,11 @@ bool orbiter::LaunchpadDialog::Create (bool startvideotab)
 		char versionLabel[16];
 		snprintf(versionLabel, sizeof(versionLabel), "v.%06d", orbiter::CoreNumericVersion());
 		SetWindowText (GetDlgItem (hDlg, IDC_VERSION), versionLabel);
-		Show();
+		// A command-line scenario is launched by Orbiter::Run right after startup and
+		// hides the Launchpad again, so showing it first would only flash a window and
+		// take focus. For --scenario, Orbiter::CloseSession shows it after the session.
+		if (pCfg->CfgCmdlinePrm.LaunchScenario.empty())
+			Show();
 		if (startvideotab) {
 			SwitchTabPage (hDlg, PG_VID);
 		}
