@@ -4,9 +4,10 @@ on:
   push:
     branches:
       - main
-    # The same folders as before are ignored, except Scenarios/Tests: the scenario tests run those
-    # scenarios under ctest, so a change to one has to trigger the build. paths-ignore cannot
-    # express that; with paths, the last pattern that matches a file decides.
+    # The same folders as before are ignored, except Scenarios/Tests and the stock scenario that
+    # Scenario.SanityCheck runs: the scenario tests run those scenarios under ctest, so a change to
+    # one has to trigger the build. paths-ignore cannot express that; with paths, the last pattern
+    # that matches a file decides.
     paths:
       - '**'
       - '!Doc/**'
@@ -18,6 +19,7 @@ on:
       - '!Textures/**'
       - '!Textures2/**'
       - 'Scenarios/Tests/**'
+      - 'Scenarios/Delta-glider/Smack!.scn'
   pull_request:
     branches:
       - main
@@ -33,6 +35,7 @@ on:
       - '!Textures/**'
       - '!Textures2/**'
       - 'Scenarios/Tests/**'
+      - 'Scenarios/Delta-glider/Smack!.scn'
 
 jobs:
   build:
