@@ -4,11 +4,38 @@ on:
   push:
     branches:
       - main
-    paths-ignore: [ 'Doc/**', 'Flights/**', 'Html/**', 'Images/**', 'Localdoc/**', 'Scenarios/**', 'Textures/**', 'Textures2/**']
+    # The same folders as before are ignored, except Scenarios/Tests and the stock scenario that
+    # Scenario.SanityCheck runs: the scenario tests run those scenarios under ctest, so a change to
+    # one has to trigger the build. paths-ignore cannot express that; with paths, the last pattern
+    # that matches a file decides.
+    paths:
+      - '**'
+      - '!Doc/**'
+      - '!Flights/**'
+      - '!Html/**'
+      - '!Images/**'
+      - '!Localdoc/**'
+      - '!Scenarios/**'
+      - '!Textures/**'
+      - '!Textures2/**'
+      - 'Scenarios/Tests/**'
+      - 'Scenarios/Delta-glider/Smack!.scn'
   pull_request:
     branches:
       - main
-    paths-ignore: [ 'Doc/**', 'Flights/**', 'Html/**', 'Images/**', 'Localdoc/**', 'Scenarios/**', 'Textures/**', 'Textures2/**']
+    # See the push trigger above
+    paths:
+      - '**'
+      - '!Doc/**'
+      - '!Flights/**'
+      - '!Html/**'
+      - '!Images/**'
+      - '!Localdoc/**'
+      - '!Scenarios/**'
+      - '!Textures/**'
+      - '!Textures2/**'
+      - 'Scenarios/Tests/**'
+      - 'Scenarios/Delta-glider/Smack!.scn'
 
 jobs:
   build:
