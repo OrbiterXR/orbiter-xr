@@ -17,7 +17,7 @@ Lua script must:
 
 1. Ensure test runs for limited time: the test is failed 50 seconds after Orbiter starts, so the script has to be done well before that
 1. Call oapi.exit(code) when test is finished, pass non-zero return code in case of failed test, and 0 - if all tests are successful
-1. Print information about execution using oapi.write_log
+1. Print information about execution using oapi.write_log, ending with the success line (see "Success line" below) right before `oapi.exit(0)`
 
 ### Running them
 
@@ -28,7 +28,7 @@ ctest --preset windows-x64-debug -L scenario     # only the scenario tests
 ctest --preset windows-x64-debug -LE scenario    # everything else
 ```
 
-Each test starts the build tree's `Orbiter.exe` with `--nographics --unpaused --cfgname=<Tests\Scenario.cfg> --cfgreadonly --scenariox=<scenario>`, through `Scenario.Run.cmake`. The test passes when Orbiter exits with code 0, which `oapi.exit(0)` does.
+Each test starts the build tree's `Orbiter.exe` with `--nographics --unpaused --cfgname=<Tests\Scenario.cfg> --cfgreadonly --scenariox=<scenario>`, through `Scenario.Run.cmake`. The test passes when Orbiter exits with code 0, which `oapi.exit(0)` does, and a script test also leaves its success line in `Orbiter.log`.
 
 - **No graphics:** `--nographics` runs Orbiter in console mode, so the tests need no GPU and no D3D9 device, whatever the configuration activates. A scenario that needs a plugin loads it on request: `Scenario.XRSoundApiTest` passes `--plugin=XRSound`.
 - **Configuration:** the tests do not read the `Orbiter.cfg` of the build tree. `--cfgname` points them at `Scenario.cfg` in this directory, so a developer's settings (a paused start, active plugins, demo mode) cannot change a result and the tests behave the same on every machine. Every setting that file does not mention has Orbiter's built-in default; add a line to it only for a setting a test depends on. `--cfgreadonly` keeps Orbiter from writing it back, and `--unpaused` makes the session start running whatever a configuration says, because a script that waits for simulation time never finishes in a paused session.
@@ -40,4 +40,5 @@ Each test starts the build tree's `Orbiter.exe` with `--nographics --unpaused --
 - **Failure path:** `Scenario.ExitCodeIsPropagated` runs `Scenarios\Tests\Harness\ExitCodeTest`, whose script only calls `oapi.exit(1)`. It passes only when ctest sees that failing exit code, so it guards the mechanism all the other scenario tests rely on. Scenarios under `Harness` are not registered automatically.
 - **Saved flight:** when a session is closed normally (not by `oapi.exit`), Orbiter writes the `(Current state)` scenario into its scenario folder, as `Scenario.SanityCheck` does at `--maxframes`. `Scenario.cfg` sets `ScenarioDir` to `Testing\Scenarios` in the build tree, which `Scenario.Run.cmake` recreates before every run as a copy of the repository's `Scenarios` folder, so the tests never write to `Scenarios\(Current state).scn`, where your own saved flight lives. The script fails a test if that file is different after the run.
 - **One at a time:** every Orbiter instance writes `Orbiter.log` in the build root, and each run recreates `Testing\Scenarios`, so the tests never run concurrently.
+- **Success line:** exit code 0 alone does not show that the script ran, because Orbiter can also return 0 without starting a session (`WinMain` returns 0 after a failed `Orbiter::Create`). A script test therefore passes only if `Orbiter.log` also contains the line the script logs before `oapi.exit(0)`: `=== All tests passed ===`, unless `Tests\CMakeLists.txt` declares another with `SUCCESS_LOG` (`Scenario.XRSoundApiTest` does). `add_scenario_test` requires either `SUCCESS_LOG` or `NO_SUCCESS_LOG` (`Scenario.SanityCheck` has no script), so a new test cannot skip the check by accident.
 - **Hung scripts:** do not add `--maxframes`, `--maxsystime` or `--maxsimtime` to a script test. Reaching one of those limits ends the session with code 0, so a script that died without calling `oapi.exit()` would pass. `Scenario.Run.cmake` stops Orbiter and fails the test after 50 seconds instead; the 60-second ctest timeout is only a backstop for a hang outside Orbiter.

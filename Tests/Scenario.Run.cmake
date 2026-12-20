@@ -1,8 +1,9 @@
 # Runs one scenario test: starts Orbiter and passes on its exit code.
 #
-#   cmake -P Scenario.Run.cmake -- <Orbiter.exe> [Orbiter arguments...]
+#   cmake [-DSCRIPT_SUCCESS_LOG=<text>] -P Scenario.Run.cmake -- <Orbiter.exe> [Orbiter arguments...]
 #
 # Run it from the build root. Registered by add_scenario_test in CMakeLists.txt.
+# With SCRIPT_SUCCESS_LOG, the test passes only if Orbiter.log also contains that text.
 #
 # This is a script, not a bare Orbiter command, for these reasons:
 # - A tree without Kernels/orbiter.bsp cannot start any scenario (the SPICE module exits). The
@@ -10,6 +11,8 @@
 #   than failed.
 # - Orbiter writes to Orbiter.log, not to stdout, so on failure the end of the log is echoed to
 #   make the ctest output self-explanatory.
+# - Exit code 0 does not prove that the test script ran: WinMain returns 0 when Orbiter::Create
+#   fails, so a script test also has to leave its success line in Orbiter.log.
 # - Scenario.cfg moves the scenario folder to Testing/Scenarios, which this script fills with a
 #   fresh copy of the repository's Scenarios folder. A normal session close writes the
 #   "(Current state)" scenario there, not over the saved flight of a developer in Scenarios/.
@@ -31,7 +34,7 @@ foreach(i RANGE 0 ${last_arg})
   endif()
 endforeach()
 if(NOT orbiter_command)
-  message(FATAL_ERROR "Usage: cmake -P Scenario.Run.cmake -- <Orbiter.exe> [arguments...]")
+  message(FATAL_ERROR "Usage: cmake [-DSCRIPT_SUCCESS_LOG=<text>] -P Scenario.Run.cmake -- <Orbiter.exe> [arguments...]")
 endif()
 
 if(NOT EXISTS Kernels/orbiter.bsp)
@@ -62,7 +65,7 @@ file(COPY "${CMAKE_CURRENT_LIST_DIR}/../Scenarios/" DESTINATION ${test_scenario_
 # message below shows up in the output. Orbiter has to be stopped explicitly, otherwise a script
 # that fails to exit would leave an Orbiter.exe process running.
 # Remove the previous log first: if Orbiter dies before it opens one, the tail printed below
-# would otherwise belong to the previous test
+# would otherwise belong to the previous test, and its success line would be taken for this one's
 file(REMOVE Orbiter.log)
 execute_process(
   COMMAND ${orbiter_command}
@@ -73,6 +76,16 @@ execute_process(
 set(failures "")
 if(NOT result EQUAL 0)
   string(APPEND failures "Orbiter returned: ${result}\n")
+elseif(NOT "${SCRIPT_SUCCESS_LOG}" STREQUAL "")
+  set(log "")
+  if(EXISTS Orbiter.log)
+    file(READ Orbiter.log log)
+  endif()
+  string(FIND "${log}" "${SCRIPT_SUCCESS_LOG}" success_position)
+  if(success_position EQUAL -1)
+    string(APPEND failures "Orbiter returned 0, but Orbiter.log does not contain the line that the test "
+      "script logs when it succeeds, so the script did not run to its end:\n  ${SCRIPT_SUCCESS_LOG}\n")
+  endif()
 endif()
 
 saved_flight_state(saved_flight_after)

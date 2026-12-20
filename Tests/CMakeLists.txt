@@ -151,13 +151,35 @@ endif()
 # the session with exit code 0, so a script that died without calling oapi.exit() would pass.
 # A script that never finishes is failed by the 50 s timeout in Scenario.Run.cmake; the ctest
 # TIMEOUT below is only a backstop for a hang outside Orbiter.
+#
+# Exit code 0 is not enough for a script test: Orbiter also exits with 0 when it fails to start, and
+# then the script never ran. So every test says what Orbiter.log has to contain after a successful
+# run, either SUCCESS_LOG <the line the script logs before oapi.exit(0)> or NO_SUCCESS_LOG for a
+# test without such a line. Requiring one of them keeps a new script test from skipping the check.
+#
+#   add_scenario_test(<name> <scenario> (SUCCESS_LOG <text> | NO_SUCCESS_LOG) [ORBITER_ARGS <Orbiter arguments>...])
 function(add_scenario_test test_name scenario)
+  cmake_parse_arguments(PARSE_ARGV 2 ARG "NO_SUCCESS_LOG" "SUCCESS_LOG" "ORBITER_ARGS")
+  if(ARG_UNPARSED_ARGUMENTS)
+    message(FATAL_ERROR "add_scenario_test(${test_name}): unexpected arguments: ${ARG_UNPARSED_ARGUMENTS}")
+  endif()
+  if(ARG_NO_SUCCESS_LOG AND ARG_SUCCESS_LOG)
+    message(FATAL_ERROR "add_scenario_test(${test_name}): use either SUCCESS_LOG or NO_SUCCESS_LOG")
+  endif()
+  if(NOT ARG_NO_SUCCESS_LOG AND NOT ARG_SUCCESS_LOG)
+    message(FATAL_ERROR "add_scenario_test(${test_name}): give SUCCESS_LOG <text> or NO_SUCCESS_LOG")
+  endif()
+
+  set(run_options)
+  if(ARG_SUCCESS_LOG)
+    list(APPEND run_options "-DSCRIPT_SUCCESS_LOG=${ARG_SUCCESS_LOG}")
+  endif()
   add_test(
     NAME ${test_name}
-    COMMAND ${CMAKE_COMMAND} -P ${CMAKE_CURRENT_SOURCE_DIR}/Scenario.Run.cmake --
+    COMMAND ${CMAKE_COMMAND} ${run_options} -P ${CMAKE_CURRENT_SOURCE_DIR}/Scenario.Run.cmake --
       $<TARGET_FILE:${OrbiterTgt}> --nographics --unpaused
       "--cfgname=${CMAKE_CURRENT_SOURCE_DIR}/Scenario.cfg" --cfgreadonly
-      "--scenariox=${scenario}" ${ARGN}
+      "--scenariox=${scenario}" ${ARG_ORBITER_ARGS}
     WORKING_DIRECTORY ${ORBITER_BINARY_ROOT_DIR}
   )
   set_tests_properties(${test_name} PROPERTIES
@@ -171,24 +193,30 @@ function(add_scenario_test test_name scenario)
   )
 endfunction()
 
-# Sanity check: a stock scenario starts and runs 60 frames. --maxframes ends the session normally,
-# so this is the test in which Orbiter saves "(Current state)".
-add_scenario_test(Scenario.SanityCheck "Delta-glider/Smack!" --maxframes=60)
+# Sanity check: a stock scenario starts and runs 60 frames. It has no script. --maxframes ends the
+# session normally, so this is the test in which Orbiter saves "(Current state)".
+add_scenario_test(Scenario.SanityCheck "Delta-glider/Smack!" NO_SUCCESS_LOG ORBITER_ARGS --maxframes=60)
 
-# One test per scenario in Scenarios/Tests
+# One test per scenario in Scenarios/Tests. Their scripts log this line right before oapi.exit(0)
+set(script_success_log "=== All tests passed ===")
 file(GLOB TestScenarios CONFIGURE_DEPENDS "${ORBITER_SOURCE_ROOT_DIR}/Scenarios/Tests/*.scn")
 foreach(scenario_file ${TestScenarios})
   # NAME_WLE: a dot in a scenario name must not cut it short
   get_filename_component(scenario ${scenario_file} NAME_WLE)
   set(scenario_args)
+  set(success_log "${script_success_log}")
   if(scenario STREQUAL "XRSoundApiTest")
     # Tests the Lua bindings of the XRSound plugin, which is only loaded on request
     if(NOT ORBITER_BUILD_XRSOUND)
       continue()
     endif()
     list(APPEND scenario_args --plugin=XRSound)
+    set(success_log "=== XRSound 4.1 Lua binding tests passed ===")
   endif()
-  add_scenario_test(Scenario.${scenario} "Tests/${scenario}" ${scenario_args})
+  add_scenario_test(Scenario.${scenario} "Tests/${scenario}"
+    SUCCESS_LOG "${success_log}"
+    ORBITER_ARGS ${scenario_args}
+  )
 endforeach()
 
 # Test of the harness itself: the script exits with code 1 on purpose, so this passes only if that
@@ -197,7 +225,7 @@ endforeach()
 # PASS_REGULAR_EXPRESSION rather than WILL_FAIL: WILL_FAIL would also pass on a timeout, a crash
 # or an Orbiter that never started, while this requires the script's own log line followed by
 # exit code 1. Without kernels the test is still skipped (SKIP_REGULAR_EXPRESSION wins).
-add_scenario_test(Scenario.ExitCodeIsPropagated "Tests/Harness/ExitCodeTest")
+add_scenario_test(Scenario.ExitCodeIsPropagated "Tests/Harness/ExitCodeTest" NO_SUCCESS_LOG)
 set_tests_properties(Scenario.ExitCodeIsPropagated PROPERTIES
   PASS_REGULAR_EXPRESSION "ExitCodeTest: exiting with code 1 on purpose.*Orbiter returned: 1"
 )
