@@ -6,7 +6,7 @@ OrbiterXR builds on 64-bit Windows with MSVC, CMake and Ninja. The presets in `C
 
 | Tool | Notes |
 | --- | --- |
-| Visual Studio 2022 or later | CI builds with Visual Studio 2022. Install the **Desktop development with C++** workload. For the Date and Shipedit tools, also select the **C++ MFC** component (`Microsoft.VisualStudio.Component.VC.ATLMFC`) on the **Individual Components** tab; without it those two tools are skipped with a warning. |
+| Visual Studio 2022 or later | CI builds with Visual Studio 2022. We've also built and tested OrbiterXR locally with Visual Studio 2026. Install the **Desktop development with C++** workload. For the Date and Shipedit tools, also select the **C++ MFC** component (`Microsoft.VisualStudio.Component.VC.ATLMFC`) on the **Individual Components** tab; without it those two tools are skipped with a warning. |
 | CMake 3.21 or later, and Ninja | The preset file format needs CMake 3.21. Both are included in Visual Studio's **C++ CMake tools for Windows** component; standalone installs also work if they are on `PATH`. |
 | Git | Needed to clone the repository and to fetch dependencies during the first configure. |
 | DirectX SDK (June 2010) | Required. The D3D9 graphics client needs it, and the build does not work without that client. |
@@ -69,7 +69,7 @@ To lay out a release tree, install it:
 cmake --install out/build/windows-x64-release --prefix out/install
 ```
 
-The files go into `out/install/Orbiter`. Without `--prefix`, the install goes to `out/install/<preset>/Orbiter`.
+The files go into `out/install/Orbiter`. Without `--prefix`, the install goes to `out/install/<preset>/Orbiter`. The install copies the `Kernels` folder from the source tree, not from the build tree, so SPICE kernels extracted into `out/build/<preset>` do not reach it; extract them into the installed `Kernels` folder as well, as described in [SPICE kernels](#spice-kernels).
 
 ## CMake options
 
