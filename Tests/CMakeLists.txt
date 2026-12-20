@@ -224,8 +224,9 @@ endforeach()
 # The scenario is in Scenarios/Tests/Harness so that the glob above does not register it.
 # PASS_REGULAR_EXPRESSION rather than WILL_FAIL: WILL_FAIL would also pass on a timeout, a crash
 # or an Orbiter that never started, while this requires the script's own log line followed by
-# exit code 1. Without kernels the test is still skipped (SKIP_REGULAR_EXPRESSION wins).
+# exit code 1. The code must end the line: "returned: 1" alone would also match 10 or 123.
+# Without kernels the test is still skipped (SKIP_REGULAR_EXPRESSION wins).
 add_scenario_test(Scenario.ExitCodeIsPropagated "Tests/Harness/ExitCodeTest" NO_SUCCESS_LOG)
 set_tests_properties(Scenario.ExitCodeIsPropagated PROPERTIES
-  PASS_REGULAR_EXPRESSION "ExitCodeTest: exiting with code 1 on purpose.*Orbiter returned: 1"
+  PASS_REGULAR_EXPRESSION "ExitCodeTest: exiting with code 1 on purpose.*Orbiter returned: 1([^0-9]|$)"
 )
