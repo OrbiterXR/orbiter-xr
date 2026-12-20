@@ -1,0 +1,27 @@
+name: Feature request
+description: Suggest an improvement or a new capability for OrbiterXR.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For a larger change, start a [Discussion](https://github.com/OrbiterXR/orbiter-xr/discussions) first to check that it fits the project.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or motivation
+      description: What are you trying to do that OrbiterXR does not support well today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed change
+      description: Describe what you would like OrbiterXR to do.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Other approaches or workarounds you have tried or thought about.
