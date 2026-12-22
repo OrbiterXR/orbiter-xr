@@ -133,6 +133,14 @@ if(ORBITER_BUILD_XRSOUND)
 		WORKING_DIRECTORY ${ORBITER_BINARY_ROOT_DIR}
 	)
 	set_tests_properties(XRSound.Config.StartupAppend PROPERTIES TIMEOUT 30)
+
+	add_core_test_file(XRSound.Looping
+		${ORBITER_SOURCE_ROOT_DIR}/Sound/XRSound/src/ISound.cpp
+	)
+	target_include_directories(XRSound.Looping PRIVATE ${ORBITER_SOURCE_ROOT_DIR}/Sound/XRSound/src)
+	target_compile_definitions(XRSound.Looping PRIVATE _CRT_SECURE_NO_WARNINGS)
+	target_link_libraries(XRSound.Looping ${ORBITER_LIB})
+	add_dependencies(XRSound.Looping ${OrbiterTgt})
 endif()
 
 # Scenario tests start Orbiter on a scenario whose Lua script (Script/Tests) reports the result with
