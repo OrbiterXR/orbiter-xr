@@ -3,9 +3,14 @@ Copyright (c) 2018-2026 Douglas Beachy and contributors
 SPDX-License-Identifier: MIT
 -->
 
-# XRSound 4.11
+# XRSound 4.12
 
 XRSound adds configurable sound effects and voice callouts to Orbiter vessels that define thrusters. It includes more than 450 sounds, including those used by the DeltaGlider-XR1, XR2 Ravenstar, and XR5 Vanguard.
+
+## What's new in XRSound 4.12
+
+- Updated miniaudio from 0.11.23 to 0.11.26 to fix crackling during volume changes, such as when engine sounds fade as you switch between cockpit and external views.
+- The update also fixes a bug that could cut off the ends of sounds and a race condition when adjusting the volume of a sound or group of sounds during playback.
 
 ## What's new in XRSound 4.11
 
@@ -53,7 +58,7 @@ For C++ add-ons, check `sound->GetVersion() >= 4.1f` before using API calls intr
 
 ## Installation and configuration
 
-OrbiterXR 2027 includes XRSound 4.11. If you have a separate XRSound ZIP, extract it into your Orbiter folder. In the Orbiter Launchpad, open **Modules** and enable **XRSound**. Start a scenario with a vessel that defines thrusters to hear the default sounds.
+OrbiterXR 2027 includes XRSound 4.12. If you have a separate XRSound ZIP, extract it into your Orbiter folder. In the Orbiter Launchpad, open **Modules** and enable **XRSound**. Start a scenario with a vessel that defines thrusters to hear the default sounds.
 
 Edit `XRSound/XRSound.cfg` to customize or disable default sounds. Use `XRSound/XRSound-<vessel class>.cfg` for class-specific settings. For troubleshooting, copy `XRSound.log` from the Orbiter folder before restarting Orbiter or turning XRSound off and back on.
 
