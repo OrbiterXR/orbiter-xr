@@ -1,34 +1,28 @@
 # Scenario base integration tests
 
-The Catch2 target Orbiter.ScenarioBasePolicy checks the shared policy functions.
-The ScenarioBase tests use the actual Debug simulator and saved scenarios.
+The Catch2 target Orbiter.ScenarioBasePolicy checks the shared ReadPosition helper.
+The ScenarioBase tests use the simulator and saved scenarios.
 
 ## Prerequisites
 
-Prepare a disposable OrbiterXR x64 Debug installation with its stock assets,
-SPICE kernels and Orbiter.exe. Build ScenarioBaseLegacySpec and copy its
-DLL into the disposable installation's Modules/Plugin directory. Use the project's coordinated Debug build and
-XRMCP procedures. The test writes Orbiter.log and creates ScenarioBaseCTest
-inside this installation. It requires exclusive use of the installation.
-Never point it at a personal or shared installation. The process runs with
-graphics disabled and uses a separate configuration and scenario directory.
+Build the normal x64 tree, including the noninstalled
+ScenarioBaseLegacySpec plugin, and install the SPICE kernels in the build tree
+as described in COMPILE.md. The tests use the shared scenario launcher and
+its isolated configuration. No environment variable or separate installation
+is required.
 
-Set the environment variable to the prepared disposable root before running
-CTest from the configured Debug build directory.
+For example, run from the configured Debug build directory. CI also runs these tests in Release.
 
 ```powershell
-$env:ORBITERXR_SCENARIO_TEST_ROOT = 'B:\\Disposable OrbiterXR Debug'
-ctest -R '^ScenarioBase[.]' --output-on-failure -j 1
-Remove-Item Env:ORBITERXR_SCENARIO_TEST_ROOT
+ctest -R '^ScenarioBase[.]' --output-on-failure
+ctest -R '^ScenarioBase[.]reload$' --output-on-failure
 ```
 
-Without the variable the integration tests report skipped. Each test launches
-one simulator process. Run individual cases with, for example,
-`ctest -R '^ScenarioBase[.]04$' --output-on-failure`. Run 01 before reload
-when selecting those cases separately. CTest schedules 01 before reload when
-both are selected. The saved files remain under ScenarioBaseCTest/Scenarios
-for inspection. Remove that directory only after the simulator has stopped
-and the disposable installation is no longer needed.
+CTest runs 01 automatically when reload is selected. The producer writes its
+verified saved scenario to Testing/ScenarioBase/saved-01.scn. Each run
+recreates Testing/Scenarios and leaves the latest saved scenario there.
+Simulator tests skip when the kernels are missing and share the scenario
+session lock. The legacy and pad cases load ScenarioBaseLegacySpec.
 
 ## Expected results
 

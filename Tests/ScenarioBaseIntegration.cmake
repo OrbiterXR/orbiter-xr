@@ -1,74 +1,8 @@
 # Copyright (c) OrbiterXR contributors
 # Licensed under the MIT License
 
+# Called by Scenario.Run.cmake with the saved scenario, log and case name.
 include("${CMAKE_CURRENT_LIST_DIR}/ScenarioBaseAssertions.cmake")
-
-if(NOT DEFINED ENV{ORBITERXR_SCENARIO_TEST_ROOT} OR "$ENV{ORBITERXR_SCENARIO_TEST_ROOT}" STREQUAL "")
-  message("SKIP: set ORBITERXR_SCENARIO_TEST_ROOT to a disposable Debug installation")
-  return()
-endif()
-
-file(REAL_PATH "$ENV{ORBITERXR_SCENARIO_TEST_ROOT}" root)
-if(NOT EXISTS "${root}/Orbiter.exe" OR NOT EXISTS "${root}/Orbiter.cfg")
-  message(FATAL_ERROR "The test root must contain Orbiter.exe and Orbiter.cfg")
-endif()
-
-set(work "${root}/ScenarioBaseCTest")
-set(scenarios "${work}/Scenarios")
-set(marker "${work}/owned-by-scenario-base-test.txt")
-if(EXISTS "${work}" AND NOT EXISTS "${marker}")
-  message(FATAL_ERROR "Refusing to use existing unowned directory ${work}")
-endif()
-file(MAKE_DIRECTORY "${scenarios}")
-file(WRITE "${marker}" "OrbiterXR ScenarioBaseCTest disposable files\n")
-
-file(READ "${root}/Orbiter.cfg" config)
-string(REGEX REPLACE "(^|\n)[ \t]*ScenarioDir[ \t]*=[^\r\n]*" "\\1" config "${config}")
-file(WRITE "${work}/Orbiter.cfg" "${config}\nScenarioDir = .\\ScenarioBaseCTest\\Scenarios\\\n")
-
-if(CASE STREQUAL "legacy")
-  set(fixture_case 05)
-else()
-  set(fixture_case "${CASE}")
-endif()
-
-if(CASE STREQUAL "reload")
-  set(input "${scenarios}/saved-01.scn")
-  if(NOT EXISTS "${input}")
-    message(FATAL_ERROR "Run ScenarioBase.01 successfully before reload")
-  endif()
-  set(scenario "saved-01")
-else()
-  file(GLOB inputs "${CMAKE_CURRENT_LIST_DIR}/ScenarioBasePolicyFixtures/${fixture_case} - *.scn")
-  list(LENGTH inputs n)
-  if(NOT n EQUAL 1)
-    message(FATAL_ERROR "Expected one fixture for ${CASE}")
-  endif()
-  list(GET inputs 0 input)
-  get_filename_component(scenario "${input}" NAME_WE)
-  file(COPY "${input}" DESTINATION "${scenarios}")
-endif()
-
-set(current "${scenarios}/(Current state).scn")
-file(REMOVE "${current}")
-set(plugin_args)
-if(CASE STREQUAL "legacy" OR CASE STREQUAL "15" OR CASE STREQUAL "16")
-  set(plugin_args -p ScenarioBaseLegacySpec)
-endif()
-execute_process(
-  COMMAND "${root}/Orbiter.exe" -G -s "${scenario}" -T 2 -P -o -n "ScenarioBaseCTest/Orbiter.cfg" ${plugin_args}
-  WORKING_DIRECTORY "${root}"
-  TIMEOUT 20 RESULT_VARIABLE result OUTPUT_VARIABLE stdout ERROR_VARIABLE stderr
-)
-if(NOT result STREQUAL "0")
-  message(FATAL_ERROR "Orbiter exited ${result}: ${stdout} ${stderr}")
-endif()
-if(NOT EXISTS "${current}" OR NOT EXISTS "${root}/Orbiter.log")
-  message(FATAL_ERROR "Orbiter did not save a scenario or log")
-endif()
-file(READ "${current}" saved)
-file(READ "${root}/Orbiter.log" log)
-configure_file("${current}" "${scenarios}/saved-${CASE}.scn" COPYONLY)
 
 function(require_text text pattern description)
   if(NOT "${text}" MATCHES "${pattern}")

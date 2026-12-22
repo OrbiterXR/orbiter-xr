@@ -158,7 +158,24 @@ jobs:
         if not exist "${{ github.workspace }}\out\build\windows-x64-${{ inputs.configuration }}\Kernels\orbiter.bsp" exit /b 1
 
     - name: Test
-      run: ctest --preset windows-x64-${{ inputs.configuration }} --parallel 2
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $report = Join-Path $env:RUNNER_TEMP "ctest-$([guid]::NewGuid()).xml"
+        ctest --preset windows-x64-${{ inputs.configuration }} --parallel 2 --no-tests=error --output-junit $report
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        if (-not (Test-Path -LiteralPath $report -PathType Leaf)) { throw 'CTest did not produce a JUnit report.' }
+        [xml]$results = Get-Content -LiteralPath $report -Raw
+        $cases = @($results.SelectNodes('//testcase'))
+        if ($cases.Count -eq 0) { throw 'CTest reported no test cases.' }
+        $skipped = @($cases | Where-Object { $_.status -in @('notrun', 'disabled', 'skipped') -or $_.SelectSingleNode('skipped') })
+        if ($skipped.Count -gt 0) {
+          $names = ($skipped | ForEach-Object { $_.name }) -join ', '
+          throw "CTest skipped or disabled tests: $names"
+        }
+        foreach ($suite in $results.SelectNodes('//testsuite')) {
+          if ([int]$suite.skipped -gt 0 -or [int]$suite.disabled -gt 0) { throw 'CTest reported skipped or disabled tests without matching test cases.' }
+        }
 
     - name: Install
       working-directory: ${{ github.workspace }}/out/build/windows-x64-${{ inputs.configuration }}

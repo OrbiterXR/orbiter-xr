@@ -13,6 +13,7 @@ ctest --preset windows-x64-debug
 ```
 
 - Use only the `windows-x64-*` presets.
+- Register new automated tests in the standard CI build. Use `add_scenario_test` for simulator tests. Run the affected tests with the normal CTest configuration and verify each expected test ran and passed without manual setup beyond CI prerequisites. When a PR build is available, check the job log for the exact revision and test names. Report missing, skipped or unverified tests even if the job is green.
 - `out/build/<preset>` is a runnable tree: `Orbiter.exe` plus the asset folders copied in.
 - The D3D9 client needs the legacy DirectX SDK (`DXSDK_Jun10`): set `DXSDK_DIR` or pass `-DDXSDK_DIR=<path>`.
 - Install a release layout with `cmake --install out/build/<preset> --prefix out/install`.
