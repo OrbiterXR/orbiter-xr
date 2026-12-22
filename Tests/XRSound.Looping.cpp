@@ -81,22 +81,22 @@ public:
 	ma_engine engine;
 };
 
-void checkPlayback(unsigned frames, unsigned period, bool loop, bool disableLoop)
+void checkPlayback(unsigned frames, unsigned period, bool initialLoop, bool finalLoop)
 {
-	CAPTURE(frames, period, loop, disableLoop);
+	CAPTURE(frames, period, initialLoop, finalLoop);
 	WaveFile wave;
 	wave.write(frames);
 	OfflineEngine engine(period);
-	ISound sound(&engine.engine, wave.path().c_str(), loop, true);
+	ISound sound(&engine.engine, wave.path().c_str(), initialLoop, true);
 	sound.setVolume(1.0f);
-	sound.setIsLooped(loop);
+	sound.setIsLooped(initialLoop);
 	sound.setIsPaused(false);
 
 	std::vector<float> output(period * channels);
-	unsigned total = loop && !disableLoop ? 3 * frames + period : frames + 3 * period;
+	unsigned total = finalLoop ? 3 * frames + period : frames + 3 * period;
 	for (unsigned start = 0; start < total; start += period) {
-		if (disableLoop && start == 10 * period)
-			sound.setIsLooped(false);
+		if (initialLoop != finalLoop && start == 10 * period)
+			sound.setIsLooped(finalLoop);
 		ma_uint64 read = 0;
 		REQUIRE(ma_engine_read_pcm_frames(&engine.engine, output.data(), period, &read) == MA_SUCCESS);
 		REQUIRE(read == period);
@@ -107,11 +107,11 @@ void checkPlayback(unsigned frames, unsigned period, bool loop, bool disableLoop
 				continue;
 			for (unsigned ch = 0; ch < channels; ++ch) {
 				float expected = 0.0f;
-				if ((loop && !disableLoop) || frame <= frames)
+				if (finalLoop || frame <= frames)
 					expected = wave.samples[((frame - 1) % frames) * channels + ch] / 32768.0f;
 				const float sample = output[i * channels + ch];
-				// Miniaudio 0.11.23 can drop the final frame on stop. Loops must retain it.
-				const bool lastFrameMayBeSilent = (!loop || disableLoop) && frame == frames
+				// Miniaudio can drop the final frame on stop. Loops must retain it.
+				const bool lastFrameMayBeSilent = !finalLoop && frame == frames
 					&& std::abs(sample) <= 0.00001f;
 				if (!(std::abs(sample - expected) <= 0.00001f) && !lastFrameMayBeSilent) {
 					CAPTURE(frame, ch, sample, expected);
@@ -120,7 +120,7 @@ void checkPlayback(unsigned frames, unsigned period, bool loop, bool disableLoop
 			}
 		}
 	}
-	CHECK(sound.isFinished() == (!loop || disableLoop));
+	CHECK(sound.isFinished() == (!finalLoop));
 }
 
 } // namespace
@@ -129,12 +129,19 @@ TEST_CASE("XRSound loops reproduce the entire waveform", "[xrsound][looping]")
 {
 	const unsigned period = GENERATE(480u, 512u);
 	const unsigned frames = GENERATE(12000u, 72000u);
-	checkPlayback(frames, period, true, false);
+	checkPlayback(frames, period, true, true);
 }
 
 TEST_CASE("XRSound stops at the end when looping is disabled", "[xrsound][looping]")
 {
 	const unsigned period = GENERATE(480u, 512u);
 	SECTION("One shot") { checkPlayback(12000, period, false, false); }
-	SECTION("Disable during playback") { checkPlayback(12000, period, true, true); }
+	SECTION("Disable during playback") { checkPlayback(12000, period, true, false); }
+}
+
+TEST_CASE("XRSound can enable looping during playback", "[xrsound][looping]")
+{
+	const unsigned period = GENERATE(480u, 512u);
+	SECTION("Short clip") { checkPlayback(12000, period, false, true); }
+	SECTION("Longer clip") { checkPlayback(72000, period, false, true); }
 }
