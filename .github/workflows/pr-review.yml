@@ -1,0 +1,137 @@
+name: PR Review
+
+# A Claude Managed Agent reviews a pull request when a maintainer asks for it: comment `/review` on
+# the pull request. The review is one non-blocking COMMENT review. The agent, its environment and
+# the rest of the setup are described in .github/AGENTS.md.
+#
+# issue_comment workflows run from the default branch, with the default branch's copy of this file,
+# whoever comments and wherever the pull request comes from. This workflow must therefore never
+# check out, build or run code from the pull request: the agent reads the pull request through
+# GitHub's API and a sandbox at Anthropic, and the workflow only starts it and waits.
+#
+# The federation rule at Anthropic accepts identity tokens only from this file as it exists on main,
+# which is why it is named pr-review.yml and has to run from main. Both triggers do: issue_comment
+# always runs from the default branch, and the script refuses a dispatch from any other ref.
+
+on:
+  # Only `created`: editing a comment later must not start a review.
+  issue_comment:
+    types: [created]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Number of the pull request to review
+        required: true
+        type: string
+
+run-name: PR review #${{ github.event.issue.number || inputs.pr_number }}
+
+permissions: {}
+
+jobs:
+  # Decides whether a review was properly requested. It is not in the concurrency group below, so a
+  # comment that turns out not to be a request cannot cancel a review that is running.
+  authorize:
+    name: Authorize
+    # Cheap test, so that an ordinary comment costs no runner: a comment on a pull request that
+    # starts with the command. The exact command and who may give it are checked in the script.
+    if: >-
+      github.repository == 'OrbiterXR/orbiter-xr' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'issue_comment' &&
+      github.event.issue.pull_request != null &&
+      startsWith(github.event.comment.body, '/review')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    permissions:
+      # Check out the script. This also lets the script read the pull request; the commenter's
+      # permission needs only the metadata access that every token has.
+      contents: read
+
+    outputs:
+      review: ${{ steps.resolve.outputs.review }}
+      # Empty unless review is true, so that a job that is skipped never names a real pull request's
+      # concurrency group.
+      number: ${{ steps.resolve.outputs.number }}
+      head_sha: ${{ steps.resolve.outputs.head_sha }}
+      base_sha: ${{ steps.resolve.outputs.base_sha }}
+
+    steps:
+    # github.sha is the tip of the default branch for a comment and the dispatched commit (main)
+    # for a dispatch; neither is code from the pull request.
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        ref: ${{ github.sha }}
+        sparse-checkout: .github/scripts
+        persist-credentials: false
+
+    # What a commenter writes reaches the script only through env, never by interpolation into the
+    # script text, so a comment cannot inject shell commands.
+    - name: Resolve
+      id: resolve
+      env:
+        GH_TOKEN: ${{ github.token }}
+        REPOSITORY: ${{ github.repository }}
+        EVENT_NAME: ${{ github.event_name }}
+        PR_NUMBER: ${{ github.event.issue.number || inputs.pr_number }}
+        COMMENT_BODY: ${{ github.event.comment.body }}
+        COMMENTER: ${{ github.event.comment.user.login }}
+      run: bash .github/scripts/claude-pr-review.sh resolve
+
+  review:
+    name: Review
+    needs: authorize
+    if: needs.authorize.outputs.review == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # A newer request replaces the review in flight: it would be about a commit that is no longer
+    # the head, or the maintainer asked again because it went wrong.
+    concurrency:
+      group: pr-review-${{ needs.authorize.outputs.number }}
+      cancel-in-progress: true
+
+    permissions:
+      # Identity token for the Anthropic federation
+      id-token: write
+      # Check out the scripts; the same token lets the agent's sandbox clone the repository
+      contents: read
+
+    env:
+      ANTHROPIC_ORGANIZATION_ID: 033fc13c-dee4-4de6-9eae-82d7529bbeb4
+      ANTHROPIC_WORKSPACE_ID: wrkspc_01R6LfQUGJkhJGTxSV7E7dTZ
+      ANTHROPIC_SERVICE_ACCOUNT_ID: svac_01HTfzFucr3jGrShTtaqKLSe
+      ANTHROPIC_FEDERATION_RULE_ID: fdrl_01A8DB8JkLUZucEH68MiPhVo
+      # Holds the OAuth credential for the GitHub MCP server (https://api.githubcopilot.com/mcp/).
+      # The only place to change if the vault is replaced.
+      VAULT_ID: vlt_011CiHPRBDystZsjRDD7bQ16
+      # Hard spending cap for one session, in US cents
+      BUDGET_CENTS: '300'
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        ref: ${{ github.sha }}
+        sparse-checkout: |
+          .github/scripts
+          .github/claude-review
+        persist-credentials: false
+
+    # The token is the session's clone credential. Anthropic keeps it outside the sandbox, and it can
+    # only read this repository. The number and commits are validated by `authorize`.
+    - name: Review
+      id: review
+      env:
+        GH_TOKEN: ${{ github.token }}
+        REPOSITORY: ${{ github.repository }}
+        PR_NUMBER: ${{ needs.authorize.outputs.number }}
+        HEAD_SHA: ${{ needs.authorize.outputs.head_sha }}
+        BASE_SHA: ${{ needs.authorize.outputs.base_sha }}
+      run: bash .github/scripts/claude-pr-review.sh review
+
+    # A session keeps running after its job is cancelled or times out, and spends until its budget.
+    - name: Interrupt session
+      if: ${{ always() && env.CLAUDE_SESSION_ID != '' && steps.review.outcome != 'success' }}
+      run: bash .github/scripts/claude-pr-review.sh interrupt

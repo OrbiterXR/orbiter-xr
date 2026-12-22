@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "origin": {
+    "base_url": "https://api.anthropic.com",
+    "organization_id": "033fc13c-dee4-4de6-9eae-82d7529bbeb4",
+    "workspace_id": "wrkspc_01R6LfQUGJkhJGTxSV7E7dTZ"
+  },
+  "resources": {
+    "./agents/pr-reviewer.md": {
+      "kind": "agent",
+      "id": "agent_01PcPrGZ2R7TAQD1cM7izT8Z",
+      "version": "2",
+      "hash": "61135875cccd9116950a94f3f3185ea0",
+      "stamp": "2"
+    },
+    "./environments/pr-reviewer.yaml": {
+      "kind": "environment",
+      "id": "env_017Cp885Bj1nenRC557vHhah",
+      "hash": "ec7edcbcb8da8334512bfafc4a3295af",
+      "stamp": "2026-12-22T20:49:05.743976Z"
+    }
+  }
+}
