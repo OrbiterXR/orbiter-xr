@@ -1,0 +1,11 @@
+# yaml-language-server: $schema=https://platform.claude.com/schemas/ant/beta/environment.json
+name: orbiter-xr-pr-review
+description: Sandbox for the pull request reviewer, with the network closed except for the GitHub MCP server.
+config:
+  type: cloud
+  # Deny by default. The reviewer reads a mounted repository and talks to GitHub through the MCP
+  # server, so it needs no package managers and no extra hosts. Anything a pull request tells the
+  # agent to download or upload has nowhere to go. Add a host here only if a run shows it is needed.
+  networking:
+    type: limited
+    allow_mcp_servers: true
