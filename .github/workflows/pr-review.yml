@@ -1,17 +1,20 @@
 name: PR Review
 
 # A Claude Managed Agent reviews a pull request when a maintainer asks for it: comment `/review` on
-# the pull request. The review is one non-blocking COMMENT review. The agent, its environment and
-# the rest of the setup are described in .github/AGENTS.md.
+# the pull request. The agent has no write access to GitHub: it hands its review to this workflow,
+# which posts one non-blocking COMMENT review as the orbiter-xr-ai-review GitHub App. The agent, its
+# environment and the rest of the setup are described in .github/AGENTS.md.
 #
 # issue_comment workflows run from the default branch, with the default branch's copy of this file,
 # whoever comments and wherever the pull request comes from. This workflow must therefore never
 # check out, build or run code from the pull request: the agent reads the pull request through
 # GitHub's API and a sandbox at Anthropic, and the workflow only starts it and waits.
 #
-# The federation rule at Anthropic accepts identity tokens only from this file as it exists on main,
-# which is why it is named pr-review.yml and has to run from main. Both triggers do: issue_comment
-# always runs from the default branch, and the script refuses a dispatch from any other ref.
+# The federation rule at Anthropic and the GitHub App's workload federation policy both accept
+# identity tokens only from this file as it exists on main, which is why it is named pr-review.yml
+# and has to run from main. Both triggers do: issue_comment always runs from the default branch, and
+# the script refuses a dispatch from any other ref. The policy cannot tell the two jobs apart, so
+# the `authorize` job must stay without `id-token: write`: only a run that passed it can get a token.
 
 on:
   # Only `created`: editing a comment later must not start a review.
@@ -93,7 +96,7 @@ jobs:
       cancel-in-progress: true
 
     permissions:
-      # Identity token for the Anthropic federation
+      # Identity tokens: for the Anthropic federation, and for the GitHub App's installation token
       id-token: write
       # Check out the scripts; the same token lets the agent's sandbox clone the repository
       contents: read
@@ -119,12 +122,27 @@ jobs:
           .github/claude-review
         persist-credentials: false
 
-    # The token is the session's clone credential. Anthropic keeps it outside the sandbox, and it can
-    # only read this repository. The number and commits are validated by `authorize`.
+    # Trades this job's identity token for an installation token of the review app, with nothing
+    # stored: no private key, no secret. The token is valid for one hour, which outlasts the job, and
+    # the action revokes it when the job ends. Without `owner` and `repositories` it can only reach
+    # this repository, and it is cut down to the one permission that posting a review needs.
+    - name: App token
+      id: app-token
+      uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+      with:
+        client-id: Iv23libTO3es3kT8kccY
+        permission-pull-requests: write
+
+    # GH_TOKEN is the session's clone credential. Anthropic keeps it outside the sandbox, and it can
+    # only read this repository. APP_TOKEN posts the review, so it stays with this step and never
+    # goes to Anthropic. The number and commits are validated by `authorize`.
     - name: Review
       id: review
       env:
         GH_TOKEN: ${{ github.token }}
+        APP_TOKEN: ${{ steps.app-token.outputs.token }}
+        # The login of the review's author is this plus [bot]; the script checks it after posting.
+        APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
         REPOSITORY: ${{ github.repository }}
         PR_NUMBER: ${{ needs.authorize.outputs.number }}
         HEAD_SHA: ${{ needs.authorize.outputs.head_sha }}

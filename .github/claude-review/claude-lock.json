@@ -9,9 +9,9 @@
     "./agents/pr-reviewer.md": {
       "kind": "agent",
       "id": "agent_01PcPrGZ2R7TAQD1cM7izT8Z",
-      "version": "2",
-      "hash": "61135875cccd9116950a94f3f3185ea0",
-      "stamp": "2"
+      "version": "3",
+      "hash": "09bec8fff6cc143218d6271dbc533968",
+      "stamp": "3"
     },
     "./environments/pr-reviewer.yaml": {
       "kind": "environment",
