@@ -73,6 +73,7 @@ void PlanetarySystem::InitState (const char *fname)
 		for (;;) {
 			if (!ifs.getline (cbuf, 256)) break;
 			pc = trim_string (cbuf);
+			if (!*pc) continue;
 			if (!_stricmp (pc, "END_SHIPS")) break;
 			for (pd = pc; *pd != '\0' && *pd != ':'; pd++);
 			if (*pd) *pd++ = '\0';
