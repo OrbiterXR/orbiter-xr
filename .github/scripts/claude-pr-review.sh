@@ -6,9 +6,14 @@
 # than workflow YAML because the `review` and `interrupt` steps share the token exchange and the API
 # helpers, and because `shellcheck` can lint a file.
 #
+# The agent cannot write to GitHub. It ends its work with a `submit_review` custom tool call; the
+# `review` command validates the input, posts one COMMENT review with the GitHub App's token (so
+# that the bot is its author) and returns the outcome to the session as the tool's result.
+#
 #   resolve    decide whether a review was properly requested, and look up the pull request's
 #              head and base commits
-#   review     start the session, wait for it to finish, check that a review was posted
+#   review     start the session, answer its submit_review call by posting the review as the
+#              GitHub App, wait for the session to finish
 #   interrupt  stop the session that a cancelled or failed `review` left behind
 #
 # Inputs come from the environment (set by the workflow), never from arguments, so nothing a pull
@@ -25,6 +30,13 @@ lock_file=.github/claude-review/claude-lock.json
 # The lock file keys each resource by the path of its file, relative to the lock file.
 agent_key=./agents/pr-reviewer.md
 environment_key=./environments/pr-reviewer.yaml
+# Limits for what the agent may submit. They match the tool's schema in the agent definition, which
+# the script does not rely on: all of the folded comments must fit in a review body (65,536).
+max_comments=30
+max_summary=6000
+max_comment=1500
+# One retry after a refused submission: enough to fix a mistake, not enough to loop on one.
+max_attempts=2
 poll_seconds=${POLL_SECONDS:-15}
 # Shorter than the job's timeout-minutes, so the session is interrupted and the failure explained
 # instead of the job being killed with no message.
@@ -34,6 +46,15 @@ work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/claude-review.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 auth_header=$work/anthropic-header
 token_expiry=$work/token-expiry
+# The token that `github_call` sends. `resolve` reads with the job's token and `review` writes with
+# the app's.
+gh_header=$work/github-header
+
+# What the session's submit_review calls have led to; see `answer_tool_calls`.
+posted=0 gave_up=0 attempts=0 extra_calls=0
+submit_problem='' identity_problem='' review_url=''
+result_text='' result_error=true
+declare -A call_done call_text call_error
 
 # Workflow commands go to stderr: the helpers below run inside command substitutions, which capture
 # stdout, and the runner reads commands from both streams.
@@ -183,14 +204,21 @@ trim() {
 	printf '%s' "$text"
 }
 
-# github_get <path> <output file>: prints the HTTP status, so that callers can tell "not found" from
-# a failure. Needs $work/github-header.
-github_get() {
-	local code
-	code=$(curl --silent --show-error --max-time 30 --retry 3 \
-		--header @"$work/github-header" --header 'Accept: application/vnd.github+json' \
+# github_call <method> <path> <output file> [<json file>]: prints the HTTP status, so that callers
+# can tell "not found" from a failure. Sends the token in $gh_header.
+github_call() {
+	local method=$1 path=$2 out=$3 data=${4:-} code
+	local args=()
+	# Only reads are retried: repeating a POST could post a second review.
+	if [[ $method == GET ]]; then
+		args+=(--retry 3)
+	else
+		args+=(--data-binary @"$data" --header 'content-type: application/json')
+	fi
+	code=$(curl --silent --show-error --max-time 30 --request "$method" "${args[@]}" \
+		--header @"$gh_header" --header 'Accept: application/vnd.github+json' \
 		--header 'X-GitHub-Api-Version: 2022-11-28' --write-out '%{http_code}' \
-		--output "$2" "$github_url$1") || code=000
+		--output "$out" "$github_url$path") || code=000
 	printf '%s' "$code"
 }
 
@@ -201,7 +229,7 @@ cmd_resolve() {
 	# with an opaque 401 at the token exchange.
 	[[ ${GITHUB_REF:-} == refs/heads/main ]] ||
 		die "Run this workflow from main: the federation rule rejects any other ref"
-	printf 'Authorization: Bearer %s\n' "$GH_TOKEN" >"$work/github-header"
+	printf 'Authorization: Bearer %s\n' "$GH_TOKEN" >"$gh_header"
 
 	local perm=$work/permission.json pr=$work/pr.json code level head_sha base_sha state
 	case $EVENT_NAME in
@@ -218,7 +246,7 @@ cmd_resolve() {
 		# The comment event carries the commenter's association with the repository, but it would call
 		# an organization member with no access to this repository a member. Ask for the permission
 		# itself: it is the highest role granted by the repository, teams and organization.
-		code=$(github_get "/repos/$REPOSITORY/collaborators/$COMMENTER/permission" "$perm")
+		code=$(github_call GET "/repos/$REPOSITORY/collaborators/$COMMENTER/permission" "$perm")
 		case $code in
 		200) level=$(jq -er '.permission' "$perm") || die "GitHub returned no permission for the commenter" ;;
 		404) level=none ;;
@@ -233,7 +261,7 @@ cmd_resolve() {
 	*) die "Unsupported event $(safe <<<"$EVENT_NAME")" ;;
 	esac
 
-	code=$(github_get "/repos/$REPOSITORY/pulls/$PR_NUMBER" "$pr")
+	code=$(github_call GET "/repos/$REPOSITORY/pulls/$PR_NUMBER" "$pr")
 	[[ $code == 200 ]] || die "Could not read pull request #$PR_NUMBER (HTTP $code: $(head -c 300 "$pr" | safe))"
 	state=$(jq -r '.state' "$pr")
 	head_sha=$(jq -r '.head.sha' "$pr")
@@ -259,22 +287,251 @@ cmd_resolve() {
 	echo "Pull request #$PR_NUMBER: head ${head_sha:0:12}, base ${base_sha:0:12}"
 }
 
+# problems_in <file>: prints one line per problem with what the agent submitted; nothing if it is
+# valid. The text goes back to the agent, so it names what to fix.
+problems_in() {
+	jq -r --argjson max_comments "$max_comments" --argjson max_summary "$max_summary" \
+		--argjson max_comment "$max_comment" '
+		def int: type == "number" and . == floor and . >= 1 and . <= 10000000;
+		def text($max): type == "string" and length >= 1 and length <= $max;
+		def unknown($allowed): keys - $allowed | select(length > 0) | join(", ");
+		if type != "object" then "The input must be a JSON object"
+		else
+			(unknown(["body", "comments"]) | "Unknown properties: \(.). Use only body and comments"),
+			(if (.body | text($max_summary)) then empty else "body must be text of 1 to \($max_summary) characters" end),
+			(.comments // [] |
+				if type != "array" then "comments must be an array"
+				elif length > $max_comments then "comments has \(length) entries and the limit is \($max_comments): keep the most important and put the rest in body"
+				else
+					to_entries[] | "comments[\(.key)]" as $at | .value |
+					if type != "object" then "\($at) must be an object"
+					else
+						(unknown(["path", "line", "start_line", "body"]) | "\($at) has unknown properties: \(.)"),
+						(if (.path | text(400)) and (.path | explode | all(. >= 32)) then empty else "\($at).path must be a file path" end),
+						(if (.line | int) then empty else "\($at).line must be a positive integer" end),
+						(if has("start_line") and ((.start_line | int | not) or ((.line | int) and .start_line >= .line))
+							then "\($at).start_line must be a positive integer below line" else empty end),
+						(if (.body | text($max_comment)) then empty else "\($at).body must be text of 1 to \($max_comment) characters" end)
+					end
+				end)
+		end' "$1"
+}
+
+# diff_ranges <output file>: writes {path: [[first, last], ...]}, the new-file lines that the pull
+# request's diff shows in each file. Only those lines can carry a comment on the right-hand side,
+# and a range of lines has to lie in one hunk. A file without a patch (binary, or too large for the
+# API) gets no ranges, so its comments move into the summary.
+diff_ranges() {
+	local page=1 resp code
+	local pages=()
+	while :; do
+		resp=$work/files-$page.json
+		code=$(github_call GET "/repos/$REPOSITORY/pulls/$PR_NUMBER/files?per_page=100&page=$page" "$resp")
+		[[ $code == 200 ]] || return 1
+		pages+=("$resp")
+		# The API lists at most 3000 files, 100 to a page.
+		(($(jq length "$resp") == 100 && page < 30)) || break
+		page=$((page + 1))
+	done
+	jq -s '
+		[.[][] | {key: .filename, value: [
+			(.patch // "" | split("\n")[] | select(startswith("@@ "))
+				| capture("^@@ -[0-9]+(?:,[0-9]+)? \\+(?<start>[0-9]+)(?:,(?<count>[0-9]+))? @@")
+				| (.start | tonumber) as $start | ((.count // "1") | tonumber) as $count
+				| select($count > 0) | [$start, $start + $count - 1])]}]
+		| from_entries' "${pages[@]}" >"$1"
+	rm -f "${pages[@]}"
+}
+
+# build_review <submission> <ranges file, or "" if unknown> <mode> <output>: the request for GitHub's
+# create-review endpoint, and how many comments it holds inline and how many it folded into the
+# summary. Mode `split` keeps the comments that sit on a line the diff shows and folds the rest,
+# `inline` keeps all of them (the diff could not be read), `folded` keeps none (GitHub refused the
+# anchors). The event is a constant here: nothing the agent sends can change it.
+build_review() {
+	# A file, not an argument: the ranges of a large pull request would exceed the length of one.
+	local range_args=(--argjson ranges '[null]')
+	[[ -z $2 ]] || range_args=(--slurpfile ranges "$2")
+	# shellcheck disable=SC2153
+	jq "${range_args[@]}" --arg mode "$3" --arg sha "$HEAD_SHA" '
+		. as $submission
+		| (.comments // [] | map(
+			if $mode == "folded" then . + {anchored: false}
+			elif $mode == "inline" or $ranges[0] == null then . + {anchored: true, range_lost: false}
+			else
+				. as $c
+				| ($ranges[0][$c.path] // [] | map(select(.[0] <= $c.line and $c.line <= .[1])) | first) as $hunk
+				| if $hunk == null then . + {anchored: false}
+				  else . + {anchored: true, range_lost: (has("start_line") and .start_line < $hunk[0])} end
+			end)) as $all
+		| ($all | map(select(.anchored))) as $inline
+		| ($all | map(select(.anchored | not))) as $folded
+		| {
+			inline: ($inline | length),
+			folded: ($folded | length),
+			payload: {
+				commit_id: $sha,
+				event: "COMMENT",
+				body: ($submission.body + (if ($folded | length) > 0 then
+					"\n\n**Comments that could not be placed on a changed line**\n\n"
+					+ ($folded | map("- `\(.path):\(.line | floor)`: " + (.body | gsub("\n"; "\n  "))) | join("\n"))
+					else "" end)),
+				comments: ($inline | map(
+					{path, line: (.line | floor), side: "RIGHT",
+					 body: (if .range_lost then "(Lines \(.start_line | floor) to \(.line | floor).) " + .body else .body end)}
+					+ (if has("start_line") and (.range_lost | not) then {start_line: (.start_line | floor), start_side: "RIGHT"} else {} end)))
+			}
+		}' "$1" >"$4"
+}
+
+# publish_review <submission>: posts the review as the app, then sets $posted and the result text for
+# the agent.
+publish_review() {
+	local submission=$1 ranges=$work/ranges.json mode=split built=$work/built.json
+	local payload=$work/review-payload.json resp=$work/review-response.json code inline folded login
+	if ! diff_ranges "$ranges"; then
+		echo "::warning::Could not read the pull request's files; posting the comments where the agent put them" >&2
+		ranges='' mode=inline
+	fi
+	while :; do
+		build_review "$submission" "$ranges" "$mode" "$built"
+		jq '.payload' "$built" >"$payload"
+		code=$(github_call POST "/repos/$REPOSITORY/pulls/$PR_NUMBER/reviews" "$resp" "$payload")
+		[[ $code == 200 || $code == 201 ]] && break
+		if [[ $code == 422 && $mode != folded ]]; then
+			# The anchors are checked against the diff by GitHub, which has the last word. One comment
+			# that GitHub refuses must not lose the review, so the comments move into the summary.
+			echo "::warning::GitHub refused the inline comments ($(head -c 300 "$resp" | safe)); posting them in the review body instead" >&2
+			mode=folded
+			continue
+		fi
+		gave_up=1
+		submit_problem="GitHub refused the review (HTTP $code: $(head -c 300 "$resp" | safe))"
+		result_text="GitHub refused the review, and the agent cannot fix that. Do not call submit_review again; say in your final message that the review could not be posted."
+		return
+	done
+	inline=$(jq '.inline' "$built")
+	folded=$(jq '.folded' "$built")
+	posted=1
+	review_url=$(jq -r '.html_url // empty' "$resp")
+	[[ $review_url == https://github.com/* ]] || review_url=''
+	# The point of the app: the review must be its bot's, on the commit that was reviewed.
+	if ! jq -e --arg login "${APP_SLUG}[bot]" --arg sha "$HEAD_SHA" \
+		'.user.login == $login and .user.type == "Bot" and .state == "COMMENTED" and .commit_id == $sha' "$resp" >/dev/null; then
+		login=$(jq -r '.user.login // "unknown"' "$resp" | safe 60)
+		identity_problem="A review was posted, but it is not a COMMENT review by ${APP_SLUG}[bot] on the head commit (author $login)"
+	fi
+	result_error=false
+	result_text="The review was posted with $inline inline comments"
+	((folded == 0)) || result_text+=" and $folded comments moved into the summary because their lines are not in the diff"
+	result_text+=". Do not call submit_review again; finish with one sentence."
+}
+
+# handle_submit <input file>: decides what to do with one submit_review call and sets $result_text and
+# $result_error, which are returned to the agent. The side effect (posting) happens at most once.
+handle_submit() {
+	local input=$1 problems
+	result_error=true
+	if ((posted)); then
+		extra_calls=$((extra_calls + 1))
+		result_text="A review was already posted for this pull request. Do not call submit_review again; finish with one sentence."
+		return
+	fi
+	if ((gave_up)); then
+		result_text="No more submissions are accepted. Stop and say in your final message what failed."
+		return
+	fi
+	attempts=$((attempts + 1))
+	problems=$(problems_in "$input") || problems="The input is not valid JSON"
+	if [[ -n $problems ]]; then
+		submit_problem=$(head -n 1 <<<"$problems" | safe)
+		if ((attempts >= max_attempts)); then
+			gave_up=1
+			result_text="The review was not posted: $problems"$'\n'"This was the last attempt. Do not call submit_review again; say in your final message that the review could not be posted."
+		else
+			result_text="The review was not posted. Fix the following and call submit_review once more:"$'\n'"$problems"
+		fi
+		return
+	fi
+	publish_review "$input"
+}
+
+# send_tool_result <call id>: answers one call with the text and error flag cached for it.
+send_tool_result() {
+	jq -n --arg id "$1" --argjson error "${call_error[$1]}" --arg text "${call_text[$1]}" \
+		'{events: [{type: "user.custom_tool_result", custom_tool_use_id: $id,
+			content: [{type: "text", text: $text}], is_error: $error}]}' |
+		anthropic POST "/v1/sessions/$session_id/events" >/dev/null
+}
+
+# answer_tool_calls <stop reason's event ids, as a JSON array>: answers every custom tool call that
+# the session is waiting on. Sets $handled to the number of calls it answered and $waiting_on to
+# the number of events the session is blocked on that this function cannot answer. Returns non-zero
+# if the events could not be read.
+answer_tool_calls() {
+	local events plan call id name input
+	handled=0
+	events=$(list_events 'types%5B%5D=agent.custom_tool_use&types%5B%5D=user.custom_tool_result&order=asc') || return 1
+	# A call carries the server's decision (evaluated_permission). Without one, only a call that the
+	# idle event lists is safe to run.
+	plan=$(jq -c --argjson stop "$1" '
+		[.[] | select(.type == "user.custom_tool_result") | .custom_tool_use_id] as $answered
+		| [.[] | select(.type == "agent.custom_tool_use")
+			| select(.id as $id | any($answered[]; . == $id) | not)
+			| select(.evaluated_permission == "allow"
+				or (.evaluated_permission == null and (.id as $id | any($stop[]; . == $id))))
+			| {id, name, input}] as $calls
+		| {calls: $calls, waiting: ($stop - $answered - [$calls[].id] | length)}' <<<"$events") || return 1
+	waiting_on=$(jq -r '.waiting' <<<"$plan")
+	while IFS= read -r call; do
+		id=$(jq -r '.id' <<<"$call")
+		[[ $id =~ ^[A-Za-z0-9_]+$ ]] || continue
+		if [[ -z ${call_done[$id]:-} ]]; then
+			name=$(jq -r '.name' <<<"$call")
+			if [[ $name == submit_review ]]; then
+				input=$work/submission-$id.json
+				jq '.input' <<<"$call" >"$input"
+				handle_submit "$input"
+			else
+				result_error=true
+				result_text="There is no tool called $(safe 60 <<<"$name"). Use submit_review."
+			fi
+			call_done[$id]=1 call_text[$id]=$result_text call_error[$id]=$result_error
+		fi
+		if send_tool_result "$id"; then
+			handled=$((handled + 1))
+		else
+			echo "Could not answer the tool call $id; trying again at the next poll" >&2
+		fi
+	done < <(jq -c '.calls[]' <<<"$plan")
+}
+
 cmd_review() {
-	need_env REPOSITORY PR_NUMBER HEAD_SHA BASE_SHA GH_TOKEN VAULT_ID BUDGET_CENTS GITHUB_ENV \
-		ANTHROPIC_WORKSPACE_ID
+	need_env REPOSITORY PR_NUMBER HEAD_SHA BASE_SHA GH_TOKEN APP_TOKEN APP_SLUG VAULT_ID BUDGET_CENTS \
+		GITHUB_ENV ANTHROPIC_WORKSPACE_ID
 	[[ $PR_NUMBER =~ ^[1-9][0-9]{0,8}$ ]] || die "Invalid pull request number"
 	# HEAD_SHA and BASE_SHA come from the workflow; cmd_resolve's lowercase variables are its own.
 	# shellcheck disable=SC2153
 	[[ $HEAD_SHA =~ ^[0-9a-f]{40}$ && $BASE_SHA =~ ^[0-9a-f]{40}$ ]] || die "Invalid commit SHA"
 	[[ $BUDGET_CENTS =~ ^[1-9][0-9]*$ ]] || die "BUDGET_CENTS must be a whole number of US cents"
+	[[ $APP_SLUG =~ ^[a-z0-9][a-z0-9-]{0,38}$ ]] || die "Invalid app slug"
+	# The action that creates the token masks it too; this covers a run of the script by itself.
+	echo "::add-mask::$APP_TOKEN" >&2
+	printf 'Authorization: Bearer %s\n' "$APP_TOKEN" >"$work/app-header"
+	gh_header=$work/app-header
 
 	# The IDs come from the lock file `ant apply` writes. It is read from the default branch checkout,
 	# so a pull request cannot point the reviewer at another agent.
 	[[ -f $lock_file ]] ||
 		die "$lock_file is missing: run \`ant apply\` in .github/claude-review and commit the lock file"
-	local agent_id environment_id
+	local agent_id agent_version environment_id
 	agent_id=$(jq -er --arg key "$agent_key" '.resources[$key].id // empty' "$lock_file") ||
 		die "$lock_file has no entry for $agent_key"
+	# The version, not "latest": this script and the agent it was written for change together, in the
+	# commit that updates the lock file, and not when `ant apply` runs.
+	agent_version=$(jq -er --arg key "$agent_key" '.resources[$key].version // empty' "$lock_file") ||
+		die "$lock_file has no version for $agent_key"
+	[[ $agent_version =~ ^[1-9][0-9]*$ ]] || die "$lock_file has an invalid version for $agent_key"
 	environment_id=$(jq -er --arg key "$environment_key" '.resources[$key].id // empty' "$lock_file") ||
 		die "$lock_file has no entry for $environment_key"
 
@@ -285,15 +542,16 @@ cmd_review() {
 Base commit: $BASE_SHA
 Head commit: $HEAD_SHA
 The repository is mounted at /workspace/repo and checked out at the head commit.
-Follow your instructions to read the pull request and post one review."
+Follow your instructions to read the pull request and submit one review with submit_review."
 
 	session_id=$(jq -n \
-		--arg agent "$agent_id" --arg environment "$environment_id" --arg vault "$VAULT_ID" \
+		--arg agent "$agent_id" --argjson version "$agent_version" \
+		--arg environment "$environment_id" --arg vault "$VAULT_ID" \
 		--arg url "https://github.com/$REPOSITORY" --arg sha "$HEAD_SHA" --arg budget "$BUDGET_CENTS" \
 		--arg title "PR #$PR_NUMBER review (${HEAD_SHA:0:12})" --arg kickoff "$kickoff" \
 		--arg repository "$REPOSITORY" --arg pr "$PR_NUMBER" --arg run_url "$run_url" \
 		'{
-			agent: $agent,
+			agent: {type: "agent", id: $agent, version: $version},
 			environment_id: $environment,
 			title: $title,
 			vault_ids: [$vault],
@@ -314,18 +572,19 @@ Follow your instructions to read the pull request and post one review."
 	echo "CLAUDE_SESSION_ID=$session_id" >>"$GITHUB_ENV"
 
 	local console="https://platform.claude.com/workspaces/$ANTHROPIC_WORKSPACE_ID/agents/sessions/$session_id"
-	echo "Session $session_id: $console"
+	echo "Session $session_id (agent version $agent_version): $console"
 	summary "### Claude review of #$PR_NUMBER"
 	summary ""
 	summary "- Head commit: \`${HEAD_SHA:0:12}\`"
 	summary "- Session: [\`$session_id\`]($console)"
 
-	local deadline=$((SECONDS + timeout_seconds)) failures=0 status type reason outcome=''
+	local deadline=$((SECONDS + timeout_seconds)) failures=0 status type reason stop outcome=''
+	local handled=0 waiting_on=0
 	while [[ -z $outcome ]]; do
 		if ((SECONDS >= deadline)); then
 			interrupt_session
-			summary "- Result: timed out after $((timeout_seconds / 60)) minutes"
-			die "The session did not finish within $((timeout_seconds / 60)) minutes and was interrupted: $console"
+			outcome='timeout'
+			break
 		fi
 		sleep "$poll_seconds"
 		# The newest status event is the session's state; the status field on the session itself can
@@ -335,17 +594,28 @@ Follow your instructions to read the pull request and post one review."
 			((failures < 5)) || die "Lost contact with the session after $failures failed polls: $console"
 			continue
 		fi
-		failures=0
 		type=$(jq -r '.data[0].type // "none"' <<<"$status")
 		reason=$(jq -r '.data[0].stop_reason.type // ""' <<<"$status")
-		# Idle is not done: the session also goes idle while it waits for a tool confirmation. Only
-		# an idle with another stop reason, or termination, ends the run.
+		stop=$(jq -c '[.data[0].stop_reason.event_ids // [] | .[]]' <<<"$status")
+		# After the status, not before: the call that made the session idle is then certain to be in
+		# the list. A call answered here makes the status just read stale, so look again first.
+		if ! answer_tool_calls "$stop"; then
+			failures=$((failures + 1))
+			((failures < 5)) || die "Lost contact with the session after $failures failed polls: $console"
+			continue
+		fi
+		failures=0
+		((handled == 0)) || continue
+		# Idle is not done: the session is also idle while it waits for submit_review's result, and
+		# until the result it was just sent has restarted it. Only an idle with another stop reason, or
+		# termination, ends the run.
 		case $type:$reason in
 		session.status_terminated:*) outcome=terminated ;;
 		session.status_idle:requires_action)
-			interrupt_session
-			summary "- Result: paused for a tool confirmation"
-			die "The session is waiting for a tool confirmation and nobody can answer it. Check the permission policies in the agent definition: $console"
+			if ((waiting_on > 0)) || [[ $stop == '[]' ]]; then
+				interrupt_session
+				outcome=stuck
+			fi
 			;;
 		session.status_idle:*) outcome=${reason:-unknown} ;;
 		esac
@@ -358,58 +628,51 @@ Follow your instructions to read the pull request and post one review."
 	summary "- Cost: $cost of $(dollars "$BUDGET_CENTS") at list price"
 	echo "Session ended: $outcome, cost $cost"
 
-	local events report posted errors terminal not_comment
-	events=$(list_events 'types%5B%5D=agent.mcp_tool_use&types%5B%5D=agent.mcp_tool_result&types%5B%5D=session.error&order=asc') ||
+	local events report errors terminal
+	events=$(list_events 'types%5B%5D=session.error&order=asc') ||
 		die "Could not read the session's events: $console"
 	report=$(jq -c '
-		. as $events
-		| [$events[] | select(.type == "agent.mcp_tool_result" and ((.is_error // false) | not)) | .mcp_tool_use_id] as $ok
-		| [$events[]
-			| select(.type == "agent.mcp_tool_use" and (.name | endswith("pull_request_review_write"))
-				and (.input.method == "submit_pending"
-					or (.input.method == "create" and ((.input.event // "") != ""))))
-			| select(.id as $id | any($ok[]; . == $id))
-			| .input.event // ""] as $submitted
-		| [$events[] | select(.type == "session.error")] as $errors
+		[.[] | select(.type == "session.error")] as $errors
 		| {
-			posted: ($submitted | length),
-			not_comment: ($submitted | map(select(. != "COMMENT")) | unique),
 			errors: ($errors | map(.error.type // "unknown") | unique),
 			terminal: ($errors | map(select(.error.retry_status.type == "terminal") | .error.type // "unknown") | unique)
 		}' <<<"$events") || die "Could not parse the session's events: $console"
-	posted=$(jq -r '.posted' <<<"$report")
 	errors=$(jq -r '.errors | join(", ")' <<<"$report" | safe)
 	terminal=$(jq -r '.terminal | join(", ")' <<<"$report" | safe)
-	not_comment=$(jq -r '.not_comment | join(", ")' <<<"$report" | safe)
 	[[ -z $errors ]] || echo "::warning::The session reported errors: $errors"
+	((extra_calls == 0)) || echo "::warning::The reviewer called submit_review again after the review was posted ($extra_calls times); the calls were refused"
 
 	# From here on, report every problem before failing, so one run shows all of them.
 	local failed=''
-	case $outcome in
-	budget_reached)
-		failed="The session reached its budget of $(dollars "$BUDGET_CENTS"); the review is probably incomplete" ;;
-	retries_exhausted) failed="The session gave up after repeated errors (${errors:-no error events})" ;;
-	refusal) failed="The model refused to continue" ;;
-	terminated) [[ -z $terminal ]] || failed="The session terminated with an error ($terminal)" ;;
-	end_turn) ;;
-	*) failed="The session ended with an unexpected stop reason ($(safe <<<"$outcome"))" ;;
-	esac
-	if [[ -z $failed ]] && ((posted == 0)); then
-		failed="The session finished without submitting a review (see the session for why)"
+	if ((posted)); then
+		# The review is up; what happened to the session afterwards is only worth a warning.
+		[[ $outcome == end_turn ]] || echo "::warning::The review was posted, but the session did not end cleanly ($outcome)"
+	else
+		case $outcome in
+		budget_reached) failed="The session reached its budget of $(dollars "$BUDGET_CENTS") without submitting a review" ;;
+		retries_exhausted) failed="The session gave up after repeated errors (${errors:-no error events}) without submitting a review" ;;
+		refusal) failed="The model refused to continue" ;;
+		timeout) failed="The session did not finish within $((timeout_seconds / 60)) minutes and was interrupted" ;;
+		stuck) failed="The session is waiting for a tool confirmation and nobody can answer it. Check the permission policies in the agent definition" ;;
+		terminated) failed="The session terminated${terminal:+ with an error ($terminal)} without submitting a review" ;;
+		end_turn) failed="The session finished without submitting a review (see the session for why)" ;;
+		*) failed="The session ended with an unexpected stop reason ($(safe <<<"$outcome"))" ;;
+		esac
+		# A refused submission is the more useful thing to read than how the session ended.
+		if [[ -n $submit_problem ]]; then
+			failed="The review was not posted: $submit_problem${outcome:+ (session: $outcome)}"
+		fi
 	fi
-	# The prompt says COMMENT only, and the allowlist cannot restrict a tool's arguments, so this is
-	# the only place a stray approval is noticed.
-	if [[ -n $not_comment ]]; then
-		failed="${failed:+$failed; }The reviewer submitted a review with event $not_comment instead of COMMENT"
+	if [[ -n $identity_problem ]]; then
+		failed="${failed:+$failed; }$identity_problem"
 	fi
-	((posted <= 1)) || echo "::warning::The reviewer submitted $posted reviews instead of one"
 
 	if [[ -n $failed ]]; then
 		summary "- Result: failed ($failed)"
 		die "$failed: $console"
 	fi
-	summary "- Result: review posted"
-	echo "Review posted"
+	summary "- Result: review posted${review_url:+: $review_url}"
+	echo "Review posted${review_url:+: $review_url}"
 }
 
 cmd_interrupt() {
