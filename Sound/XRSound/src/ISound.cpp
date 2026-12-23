@@ -186,6 +186,19 @@ ISound::ISound(ma_engine* engine,
         throw "Failed to load sound";
     }
 
+    ma_uint64 length = 0;
+    ma_uint32 sampleRate = 0;
+    if (ma_sound_get_length_in_pcm_frames(&m_sound, &length) == MA_SUCCESS &&
+        ma_sound_get_data_format(&m_sound, nullptr, nullptr, &sampleRate, nullptr, 0) == MA_SUCCESS &&
+        sampleRate != 0 && length != 0 && length < static_cast<ma_uint64>(sampleRate) * 2) {
+        // Short streams can reach EOF during prefill, even if looping is enabled later.
+        // MA_SOUND_FLAG_LOOPING can still skip buffers or repeat audio after looping is disabled.
+        ma_sound_uninit(&m_sound);
+        if (ma_sound_init_from_file(engine, filename, MA_SOUND_FLAG_DECODE, nullptr, nullptr, &m_sound) != MA_SUCCESS) {
+            throw "Failed to load sound";
+        }
+    }
+
     ma_sound_set_looping(&m_sound, looped);
     ma_sound_set_pan(&m_sound, 0.0f);
 
