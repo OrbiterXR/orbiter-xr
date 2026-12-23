@@ -68,6 +68,7 @@ function(add_core_test_file test_name)
 endfunction()
 
 # Register unit tests
+add_core_test_file(Orbiter.ScenarioBasePolicy)
 add_test_file(Lua.Interpreter)
 add_core_test_file(Collision.CollisionCore
 	${ORBITER_SOURCE_ROOT_DIR}/Src/Orbiter/CollisionCore.cpp
@@ -148,8 +149,8 @@ endif()
 #
 # --nographics runs Orbiter in its console mode, so no graphics client is attached, whatever
 # the configuration activates. That keeps the tests free of GPU, window and D3D9 requirements.
-# --cfgname=Scenario.cfg replaces Orbiter.cfg of the build tree, so that a developer's settings
-# cannot change a test (see the file), and --cfgreadonly keeps Orbiter from writing it back.
+# The launcher copies Scenario.cfg into the build tree for --cfgname, so that a developer's settings
+# cannot change a test and any writes affect only the disposable copy.
 # The same file moves the scenario folder out of the build tree's Scenarios folder, where a normal
 # session close would overwrite the developer's saved flight.
 # --unpaused starts the session running whatever a configuration says: a paused session would
@@ -165,9 +166,22 @@ endif()
 # run, either SUCCESS_LOG <the line the script logs before oapi.exit(0)> or NO_SUCCESS_LOG for a
 # test without such a line. Requiring one of them keeps a new script test from skipping the check.
 #
-#   add_scenario_test(<name> <scenario> (SUCCESS_LOG <text> | NO_SUCCESS_LOG) [ORBITER_ARGS <Orbiter arguments>...])
+#   add_scenario_test(<name> <scenario> (SUCCESS_LOG <text> | NO_SUCCESS_LOG)
+#     [FIXTURE_INPUT <scenario file>] [FIXTURE_OUTPUT <saved file>]
+#     [POST_CHECK <CMake script> CHECK_CASE <case>] [ORBITER_ARGS <Orbiter arguments>...])
+# Fixture inputs are copied into the isolated scenario directory. Post-checks receive
+# saved, log and CASE, and a fixture output is copied only after the check succeeds.
 function(add_scenario_test test_name scenario)
-  cmake_parse_arguments(PARSE_ARGV 2 ARG "NO_SUCCESS_LOG" "SUCCESS_LOG" "ORBITER_ARGS")
+  cmake_parse_arguments(PARSE_ARGV 2 ARG "NO_SUCCESS_LOG" "SUCCESS_LOG;FIXTURE_INPUT;FIXTURE_OUTPUT;POST_CHECK;CHECK_CASE" "ORBITER_ARGS")
+  foreach(option IN ITEMS SUCCESS_LOG FIXTURE_INPUT FIXTURE_OUTPUT POST_CHECK CHECK_CASE)
+    if(option IN_LIST ARGV AND (NOT DEFINED ARG_${option} OR "${ARG_${option}}" STREQUAL ""))
+      message(FATAL_ERROR "add_scenario_test(${test_name}): ${option} needs a value")
+    endif()
+  endforeach()
+  if((ARG_POST_CHECK AND NOT ARG_CHECK_CASE) OR (ARG_CHECK_CASE AND NOT ARG_POST_CHECK)
+      OR (ARG_FIXTURE_OUTPUT AND NOT ARG_POST_CHECK))
+    message(FATAL_ERROR "add_scenario_test(${test_name}): post-check and case are required for checked output")
+  endif()
   if(ARG_UNPARSED_ARGUMENTS)
     message(FATAL_ERROR "add_scenario_test(${test_name}): unexpected arguments: ${ARG_UNPARSED_ARGUMENTS}")
   endif()
@@ -182,11 +196,16 @@ function(add_scenario_test test_name scenario)
   if(ARG_SUCCESS_LOG)
     list(APPEND run_options "-DSCRIPT_SUCCESS_LOG=${ARG_SUCCESS_LOG}")
   endif()
+  foreach(option IN ITEMS FIXTURE_INPUT FIXTURE_OUTPUT POST_CHECK CHECK_CASE)
+    if(ARG_${option})
+      list(APPEND run_options "-D${option}=${ARG_${option}}")
+    endif()
+  endforeach()
   add_test(
     NAME ${test_name}
     COMMAND ${CMAKE_COMMAND} ${run_options} -P ${CMAKE_CURRENT_SOURCE_DIR}/Scenario.Run.cmake --
       $<TARGET_FILE:${OrbiterTgt}> --nographics --unpaused
-      "--cfgname=${CMAKE_CURRENT_SOURCE_DIR}/Scenario.cfg" --cfgreadonly
+      --cfgreadonly
       "--scenariox=${scenario}" ${ARG_ORBITER_ARGS}
     WORKING_DIRECTORY ${ORBITER_BINARY_ROOT_DIR}
   )
@@ -238,3 +257,48 @@ add_scenario_test(Scenario.ExitCodeIsPropagated "Tests/Harness/ExitCodeTest" NO_
 set_tests_properties(Scenario.ExitCodeIsPropagated PROPERTIES
   PASS_REGULAR_EXPRESSION "ExitCodeTest: exiting with code 1 on purpose.*Orbiter returned: 1([^0-9]|$)"
 )
+
+add_test(NAME ScenarioBase.assertions COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/ScenarioBaseAssertionsTest.cmake")
+
+# Noninstalled runtime fixture for the legacy scenario API.
+add_library(ScenarioBaseLegacySpec SHARED ScenarioBaseLegacySpec.cpp)
+target_include_directories(ScenarioBaseLegacySpec PRIVATE ${ORBITER_SOURCE_SDK_INCLUDE_DIR})
+target_link_libraries(ScenarioBaseLegacySpec ${ORBITER_LIB} ${ORBITER_SDK_LIB})
+add_dependencies(ScenarioBaseLegacySpec ${OrbiterTgt} Orbitersdk)
+set_target_properties(ScenarioBaseLegacySpec PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY ${ORBITER_BINARY_PLUGIN_DIR}
+  FOLDER Tests
+)
+# Each case runs through the same isolated simulator launcher as other scenarios.
+set(base_saved "${ORBITER_BINARY_ROOT_DIR}/Testing/ScenarioBase/saved-01.scn")
+foreach(case IN ITEMS 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 reload legacy)
+  set(fixture_case "${case}")
+  set(base_args)
+  if(case STREQUAL "reload")
+    set(input "${base_saved}")
+  else()
+    if(case STREQUAL "legacy")
+      set(fixture_case 05)
+    endif()
+    if(case MATCHES "^(legacy|15|16)$")
+      list(APPEND base_args --plugin=ScenarioBaseLegacySpec)
+    endif()
+    file(GLOB inputs CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/ScenarioBasePolicyFixtures/${fixture_case} - *.scn")
+    list(LENGTH inputs count)
+    if(NOT count EQUAL 1)
+      message(FATAL_ERROR "Expected one scenario fixture for ${fixture_case}")
+    endif()
+    list(GET inputs 0 input)
+  endif()
+  set(output_option)
+  if(case STREQUAL "01")
+    set(output_option FIXTURE_OUTPUT "${base_saved}")
+  endif()
+  get_filename_component(input_name "${input}" NAME_WLE)
+  add_scenario_test(ScenarioBase.${case} "${input_name}" NO_SUCCESS_LOG
+    FIXTURE_INPUT "${input}" ${output_option}
+    POST_CHECK "${CMAKE_CURRENT_SOURCE_DIR}/ScenarioBaseIntegration.cmake" CHECK_CASE "${case}"
+    ORBITER_ARGS --maxframes=60 ${base_args})
+endforeach()
+set_tests_properties(ScenarioBase.01 PROPERTIES FIXTURES_SETUP scenario_base_saved)
+set_tests_properties(ScenarioBase.reload PROPERTIES FIXTURES_REQUIRED scenario_base_saved)

@@ -8329,7 +8329,7 @@ void Vessel::WriteDefault (ostream &ofs) const
 	switch (fstatus) {
 	case FLIGHTSTATUS_LANDED:
 		ofs << "  STATUS Landed " << proxyplanet->Name() << endl;
-		if (proxybase && (pad = proxybase->LandedAtPad (this)) >= 0) 
+		if (proxybase && proxybase->RefPlanet() == proxyplanet && (pad = proxybase->LandedAtPad (this)) >= 0)
 			ofs << "  BASE " << proxybase->Name() << ':' << pad+1 << endl;
 		ofs << "  POS " << setprecision(7) << sp.lng*DEG << ' ' << sp.lat*DEG << endl;
 		ofs << "  HEADING " << setprecision(2) << sp.dir*DEG << endl;

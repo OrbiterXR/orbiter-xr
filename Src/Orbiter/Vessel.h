@@ -1,4 +1,5 @@
 // Copyright (c) Martin Schweiger
+// Copyright (c) OrbiterXR contributors
 // Licensed under the MIT License
 
 // ==============================================================
@@ -22,6 +23,8 @@
 #define __VESSEL_H
 
 #include <array>
+#include <cmath>
+#include <cstdio>
 #include <fstream>
 #include <vector>
 
@@ -1957,6 +1960,23 @@ private:
 	friend OAPIFUNC double oapiGetMaxFuelMass (OBJHANDLE hVessel);
 	friend OAPIFUNC PROPELLANT_HANDLE oapiGetPropellantHandle (OBJHANDLE hVessel, DWORD idx);
 };
+
+namespace scenario_base_policy {
+
+// Keep the previous position if the scenario supplies an incomplete pair.
+inline bool ReadPosition(const char *text, double &longitude, double &latitude)
+{
+	double lng, lat;
+	if (std::sscanf(text, "%lf%lf", &lng, &lat) != 2 ||
+		!std::isfinite(lng) || !std::isfinite(lat))
+		return false;
+	longitude = lng;
+	latitude = lat;
+	return true;
+}
+
+
+}
 
 #endif // !__VESSEL_H
 

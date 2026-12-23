@@ -57,7 +57,14 @@ bool Vessel::ParseScenarioLine (char *line, VESSELSTATUS &vs)
 			strcpy (cbuf, pd);
 			// at this point we assume that vs.rbody has already been assigned,
 			// i.e. that the STATUS LANDED line has already been parsed
-			Base *base = ((Planet*)vs.rbody)->GetBase (trim_string(cbuf));
+			Base *base = vs.rbody && ((Body*)vs.rbody)->Type() == OBJTP_PLANET
+				? ((Planet*)vs.rbody)->GetBase (trim_string(cbuf)) : nullptr;
+			if (!base) {
+				LOGOUT_WARN("Scenario warning for vessel %s: base '%s' not found on body '%s'; ignoring BASE entry.", name.c_str(), trim_string(cbuf), vs.rbody ? ((Body*)vs.rbody)->Name() : "(unknown)");
+				vs.base = nullptr;
+				vs.port = -1;
+				return true;
+			}
 			vs.base = (OBJHANDLE)base;
 			if (pd = strtok (NULL, ":")) {
 				sscanf (pd, "%d", &vs.port);
@@ -67,9 +74,11 @@ bool Vessel::ParseScenarioLine (char *line, VESSELSTATUS &vs)
 			}
 		}
 	} else if (!_strnicmp (line, "POS", 3)) {
-		sscanf (line+3, "%lf%lf", &vs.vdata[0].x, &vs.vdata[0].y);
-		vs.vdata[0].x *= RAD;
-		vs.vdata[0].y *= RAD;
+		double lng, lat;
+		if (scenario_base_policy::ReadPosition(line+3, lng, lat)) {
+			vs.vdata[0].x = lng * RAD;
+			vs.vdata[0].y = lat * RAD;
+		}
 	} else if (!_strnicmp (line, "HEADING", 7)) {
 		sscanf (line+7, "%lf", &vs.vdata[0].z);
 		vs.vdata[0].z *= RAD;
@@ -173,12 +182,13 @@ bool Vessel::ParseScenarioLine2 (char *line, void *status)
 			strcpy (cbuf, pd);
 			// at this point we assume that vs.rbody has already been assigned,
 			// i.e. that the STATUS LANDED line has already been parsed
-			Base *base = ((Planet*)vs->rbody)->GetBase (trim_string(cbuf));
+			Base *base = vs->rbody && ((Body*)vs->rbody)->Type() == OBJTP_PLANET
+				? ((Planet*)vs->rbody)->GetBase (trim_string(cbuf)) : nullptr;
 			if (!base) {
-				char cerr[1024];
-				snprintf (cerr, sizeof(cerr), "Scenario parse error for vessel %s: base '%s' not found on body '%s'.", name.c_str(), trim_string(cbuf), ((Planet*)vs->rbody)->Name());
-				LOGOUT_ERR(cerr);
-				g_pOrbiter->TerminateOnError();
+				LOGOUT_WARN("Scenario warning for vessel %s: base '%s' not found on body '%s'; ignoring BASE entry.", name.c_str(), trim_string(cbuf), vs->rbody ? ((Body*)vs->rbody)->Name() : "(unknown)");
+				vs->base = nullptr;
+				vs->port = -1;
+				return true;
 			}
 			vs->base = (OBJHANDLE)base;
 			if (pd = strtok (NULL, ":")) {
@@ -191,9 +201,11 @@ bool Vessel::ParseScenarioLine2 (char *line, void *status)
 
 	} else if (!_strnicmp (line, "POS", 3)) {
 
-		sscanf (line+3, "%lf%lf", &vs->surf_lng, &vs->surf_lat);
-		vs->surf_lng *= RAD;
-		vs->surf_lat *= RAD;
+		double lng, lat;
+		if (scenario_base_policy::ReadPosition(line+3, lng, lat)) {
+			vs->surf_lng = lng * RAD;
+			vs->surf_lat = lat * RAD;
+		}
 
 	} else if (!_strnicmp (line, "HEADING", 7)) {
 

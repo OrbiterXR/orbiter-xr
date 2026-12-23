@@ -61,6 +61,25 @@ saved_flight_state(saved_flight_before)
 file(REMOVE_RECURSE ${test_scenario_dir})
 file(COPY "${CMAKE_CURRENT_LIST_DIR}/../Scenarios/" DESTINATION ${test_scenario_dir})
 
+# Optional fixture inputs are copied into the isolated scenario directory.
+if(DEFINED FIXTURE_INPUT)
+  if(NOT EXISTS "${FIXTURE_INPUT}")
+    message(FATAL_ERROR "Missing scenario fixture: ${FIXTURE_INPUT}")
+  endif()
+  get_filename_component(input_name "${FIXTURE_INPUT}" NAME)
+  configure_file("${FIXTURE_INPUT}" "${test_scenario_dir}/${input_name}" COPYONLY)
+endif()
+if(DEFINED FIXTURE_OUTPUT)
+  file(REMOVE "${FIXTURE_OUTPUT}")
+endif()
+
+# Orbiter may rewrite the named configuration even with --cfgreadonly.
+# Always give it a fresh build-tree copy of the checked-in settings.
+file(MAKE_DIRECTORY Testing)
+get_filename_component(test_config "Testing/Scenario.cfg" ABSOLUTE)
+configure_file("${CMAKE_CURRENT_LIST_DIR}/Scenario.cfg" "${test_config}" COPYONLY)
+list(APPEND orbiter_command "--cfgname=${test_config}")
+
 # Stay below the ctest TIMEOUT so that this script, not ctest, ends a hung Orbiter and its
 # message below shows up in the output. Orbiter has to be stopped explicitly, otherwise a script
 # that fails to exit would leave an Orbiter.exe process running.
@@ -92,6 +111,23 @@ saved_flight_state(saved_flight_after)
 if(NOT saved_flight_after STREQUAL saved_flight_before)
   string(APPEND failures "${saved_flight} was changed by this test (${saved_flight_before} before, "
     "${saved_flight_after} after): Orbiter did not use the ScenarioDir of Scenario.cfg\n")
+endif()
+
+if(NOT failures AND DEFINED POST_CHECK)
+  set(current "${test_scenario_dir}/(Current state).scn")
+  if(NOT EXISTS "${current}" OR NOT EXISTS Orbiter.log)
+    string(APPEND failures "Orbiter did not save a scenario or log\n")
+  else()
+    file(READ "${current}" saved)
+    file(READ Orbiter.log log)
+    set(CASE "${CHECK_CASE}")
+    include("${POST_CHECK}")
+    if(DEFINED FIXTURE_OUTPUT)
+      get_filename_component(output_dir "${FIXTURE_OUTPUT}" DIRECTORY)
+      file(MAKE_DIRECTORY "${output_dir}")
+      configure_file("${current}" "${FIXTURE_OUTPUT}" COPYONLY)
+    endif()
+  endif()
 endif()
 
 if(failures)
