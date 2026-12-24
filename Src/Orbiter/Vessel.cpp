@@ -6222,11 +6222,6 @@ void Vessel::ResolveCollisionWith(Vessel *v) {
 		if (pRel.length() > rsum + 5.0) return; // Stationary relative to each other, not overlapping
 	}
 
-	// Drop time warp if we are close to collision
-	if (td.Warp() > 1.0) {
-		g_pOrbiter->SetWarpFactor(1.0);
-	}
-
 	UpdateHullCacheP();
 	if (m_hullCacheP.empty()) return;
 

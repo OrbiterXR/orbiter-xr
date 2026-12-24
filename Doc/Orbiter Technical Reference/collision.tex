@@ -113,9 +113,24 @@ the predicted closest-approach distance is checked against $r_{\Sigma}$:
 \end{equation*}
 Only pairs that survive both tests proceed to the narrow phase.
 
-When two vessels are close enough to enter the narrow phase, the
-simulation time warp is automatically reduced to $1\times$ to ensure
-the collision is resolved at full temporal resolution.
+\paragraph{Time acceleration.}
+Collision checks run at the time acceleration selected by the pilot.
+After undocking, a vessel backing slowly away from a station can still
+be within the broad-phase threshold $r_{\Sigma} + \epsilon$ when the
+five-second grace period expires. Resetting time acceleration to
+$1\times$ each time the pair enters the narrow phase would force the
+pilot to wait in real time until the vessel clears that distance,
+even as the gap widens.
+
+Time acceleration applies to the entire simulation. An automatic
+reset would also let two vessels that stay close together lock the
+simulation at $1\times$ even if both were far from the pilot's vessel.
+
+At high time acceleration, vessels can move far enough between
+simulation steps for a collision to go undetected. This is an accepted
+tradeoff for keeping the pilot in control of time acceleration.
+Pilots using $100\times$ during a transfer normally return to real
+time before the final docking approach.
 
 
 \subsection{Hull point cloud construction}
