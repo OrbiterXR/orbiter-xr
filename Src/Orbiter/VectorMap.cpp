@@ -1116,21 +1116,16 @@ void VectorMap::DrawSunnySide (oapi::Sketchpad *skp, double sunlng, double sunla
 	}
 	if (idx1 <= idx0) return;
 	ptt[idx0-1].x = ptt[idx0].x;
-	ptt[idx0-1].y = 10000;//ybase - 10000;
+	ptt[idx0-1].y = ybase;
 	ptt[idx1+1].x = ptt[idx1].x;
-	ptt[idx1+1].y = 10000;//ybase - 10000;
+	ptt[idx1+1].y = ybase;
 
-	oapi::Pen *ppen = NULL;
-	if(terminator)
-	 	ppen = skp->SetPen(penTerminator);
-	else {
-		//FIXME NULL_PEN
-		//ppen = skp->SetPen(penTerminator);
-	}
-	skp->SetBrush(brushDay);
+	// Sketchpad::SetPen accepts nullptr to disable outlines in shading-only mode.
+	oapi::Pen *ppen = skp->SetPen (terminator ? penTerminator : nullptr);
+	skp->SetBrush (brushDay);
 	skp->Polygon (ptt+(idx0-1), idx1-idx0+3);
-	if (ppen) skp->SetPen(ppen);
-
+	skp->SetPen (ppen);
+	skp->SetBrush (nullptr);
 }
 
 // =======================================================================
