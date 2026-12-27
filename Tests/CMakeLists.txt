@@ -168,12 +168,15 @@ endif()
 #
 #   add_scenario_test(<name> <scenario> (SUCCESS_LOG <text> | NO_SUCCESS_LOG)
 #     [FIXTURE_INPUT <scenario file>] [FIXTURE_OUTPUT <saved file>]
-#     [POST_CHECK <CMake script> CHECK_CASE <case>] [ORBITER_ARGS <Orbiter arguments>...])
+#     [POST_CHECK <CMake script> CHECK_CASE <case>] [SCENARIO_CONFIG <file>]
+#     [PLANET_TEXTURE_FIXTURE <directory>] [ORBITER_ARGS <Orbiter arguments>...])
 # Fixture inputs are copied into the isolated scenario directory. Post-checks receive
-# saved, log and CASE, and a fixture output is copied only after the check succeeds.
+# saved, log and CASE, and a fixture output is copied only after the check succeeds. A scenario
+# configuration replaces the normal isolated config; a planet texture fixture is copied to a
+# disposable path in the build tree before Orbiter starts.
 function(add_scenario_test test_name scenario)
-  cmake_parse_arguments(PARSE_ARGV 2 ARG "NO_SUCCESS_LOG" "SUCCESS_LOG;FIXTURE_INPUT;FIXTURE_OUTPUT;POST_CHECK;CHECK_CASE" "ORBITER_ARGS")
-  foreach(option IN ITEMS SUCCESS_LOG FIXTURE_INPUT FIXTURE_OUTPUT POST_CHECK CHECK_CASE)
+  cmake_parse_arguments(PARSE_ARGV 2 ARG "NO_SUCCESS_LOG" "SUCCESS_LOG;FIXTURE_INPUT;FIXTURE_OUTPUT;POST_CHECK;CHECK_CASE;SCENARIO_CONFIG;PLANET_TEXTURE_FIXTURE" "ORBITER_ARGS")
+  foreach(option IN ITEMS SUCCESS_LOG FIXTURE_INPUT FIXTURE_OUTPUT POST_CHECK CHECK_CASE SCENARIO_CONFIG PLANET_TEXTURE_FIXTURE)
     if(option IN_LIST ARGV AND (NOT DEFINED ARG_${option} OR "${ARG_${option}}" STREQUAL ""))
       message(FATAL_ERROR "add_scenario_test(${test_name}): ${option} needs a value")
     endif()
@@ -196,7 +199,7 @@ function(add_scenario_test test_name scenario)
   if(ARG_SUCCESS_LOG)
     list(APPEND run_options "-DSCRIPT_SUCCESS_LOG=${ARG_SUCCESS_LOG}")
   endif()
-  foreach(option IN ITEMS FIXTURE_INPUT FIXTURE_OUTPUT POST_CHECK CHECK_CASE)
+  foreach(option IN ITEMS FIXTURE_INPUT FIXTURE_OUTPUT POST_CHECK CHECK_CASE SCENARIO_CONFIG PLANET_TEXTURE_FIXTURE)
     if(ARG_${option})
       list(APPEND run_options "-D${option}=${ARG_${option}}")
     endif()
@@ -239,6 +242,16 @@ foreach(scenario_file ${TestScenarios})
     endif()
     list(APPEND scenario_args --plugin=XRSound)
     set(success_log "=== XRSound 4.1 Lua binding tests passed ===")
+  endif()
+  if(scenario STREQUAL "SurfaceElevationTest")
+    # On-disk level 04 maps to internal level 0, so its two longitude files cover each hemisphere.
+    add_scenario_test(Scenario.SurfaceElevationTest "Tests/SurfaceElevationTest"
+      SUCCESS_LOG "${script_success_log}"
+      SCENARIO_CONFIG "${CMAKE_CURRENT_SOURCE_DIR}/SurfaceElevationTestSynthetic.cfg"
+      PLANET_TEXTURE_FIXTURE "${CMAKE_CURRENT_SOURCE_DIR}/SurfaceElevationTestTextures"
+      ORBITER_ARGS --fixedstep=0.01
+    )
+    continue()
   endif()
   add_scenario_test(Scenario.${scenario} "Tests/${scenario}"
     SUCCESS_LOG "${success_log}"

@@ -61,6 +61,16 @@ saved_flight_state(saved_flight_before)
 file(REMOVE_RECURSE ${test_scenario_dir})
 file(COPY "${CMAKE_CURRENT_LIST_DIR}/../Scenarios/" DESTINATION ${test_scenario_dir})
 
+# A scenario may request an isolated planet-texture fixture for deterministic terrain tests.
+if(DEFINED PLANET_TEXTURE_FIXTURE)
+  if(NOT IS_DIRECTORY "${PLANET_TEXTURE_FIXTURE}")
+    message(FATAL_ERROR "Missing planet texture fixture directory: ${PLANET_TEXTURE_FIXTURE}")
+  endif()
+  set(test_planet_texture_dir "Testing/PlanetTextureFixture")
+  file(REMOVE_RECURSE "${test_planet_texture_dir}")
+  file(COPY "${PLANET_TEXTURE_FIXTURE}/" DESTINATION "${test_planet_texture_dir}")
+endif()
+
 # Optional fixture inputs are copied into the isolated scenario directory.
 if(DEFINED FIXTURE_INPUT)
   if(NOT EXISTS "${FIXTURE_INPUT}")
@@ -77,7 +87,14 @@ endif()
 # Always give it a fresh build-tree copy of the checked-in settings.
 file(MAKE_DIRECTORY Testing)
 get_filename_component(test_config "Testing/Scenario.cfg" ABSOLUTE)
-configure_file("${CMAKE_CURRENT_LIST_DIR}/Scenario.cfg" "${test_config}" COPYONLY)
+if(DEFINED SCENARIO_CONFIG)
+  if(NOT EXISTS "${SCENARIO_CONFIG}")
+    message(FATAL_ERROR "Missing scenario configuration: ${SCENARIO_CONFIG}")
+  endif()
+  configure_file("${SCENARIO_CONFIG}" "${test_config}" COPYONLY)
+else()
+  configure_file("${CMAKE_CURRENT_LIST_DIR}/Scenario.cfg" "${test_config}" COPYONLY)
+endif()
 list(APPEND orbiter_command "--cfgname=${test_config}")
 
 # Stay below the ctest TIMEOUT so that this script, not ctest, ends a hung Orbiter and its
