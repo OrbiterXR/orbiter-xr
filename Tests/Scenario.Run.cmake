@@ -69,6 +69,7 @@ if(DEFINED PLANET_TEXTURE_FIXTURE)
   set(test_planet_texture_dir "Testing/PlanetTextureFixture")
   file(REMOVE_RECURSE "${test_planet_texture_dir}")
   file(COPY "${PLANET_TEXTURE_FIXTURE}/" DESTINATION "${test_planet_texture_dir}")
+  string(REPLACE "/" "\\" planet_texture_config_dir "./${test_planet_texture_dir}/")
 endif()
 
 # Optional fixture inputs are copied into the isolated scenario directory.
@@ -87,11 +88,14 @@ endif()
 # Always give it a fresh build-tree copy of the checked-in settings.
 file(MAKE_DIRECTORY Testing)
 get_filename_component(test_config "Testing/Scenario.cfg" ABSOLUTE)
-if(DEFINED SCENARIO_CONFIG)
-  if(NOT EXISTS "${SCENARIO_CONFIG}")
-    message(FATAL_ERROR "Missing scenario configuration: ${SCENARIO_CONFIG}")
-  endif()
-  configure_file("${SCENARIO_CONFIG}" "${test_config}" COPYONLY)
+if(DEFINED PLANET_TEXTURE_FIXTURE)
+  file(READ "${CMAKE_CURRENT_LIST_DIR}/Scenario.cfg" shared_config)
+  # Config::GetString uses the first matching setting, so fixture values must precede shared defaults.
+  file(WRITE "${test_config}"
+    "PlanetTexDir = ${planet_texture_config_dir}\n"
+    "ElevationMode = 1\n"
+    "TileLoadFlags = 1\n"
+    "${shared_config}")
 else()
   configure_file("${CMAKE_CURRENT_LIST_DIR}/Scenario.cfg" "${test_config}" COPYONLY)
 endif()
