@@ -49,4 +49,6 @@ See [CONTRIBUTING.md](./CONTRIBUTING.md) before opening a pull request.
 
 OrbiterXR is open-source software distributed under the [MIT License](./LICENSE), except where otherwise noted.
 
-The [D3D9Client graphics engine](./OVP/D3D9Client/LGPL.txt) and third-party components are distributed under their respective licenses.
+The [D3D9Client graphics engine](./OVP/D3D9Client/) includes code licensed under the GNU Lesser General Public License (LGPL). See the individual source file notices for the applicable license terms and versions.
+
+Third-party components retain their respective licenses.
