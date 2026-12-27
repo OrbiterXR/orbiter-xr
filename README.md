@@ -47,6 +47,6 @@ See [CONTRIBUTING.md](./CONTRIBUTING.md) before opening a pull request.
 
 ## License
 
-Orbiter is open source software distributed under the [MIT License](./LICENSE).
+OrbiterXR is open-source software distributed under the [MIT License](./LICENSE), except where otherwise noted.
 
-The D3D9Client graphics engine is licensed under the [GNU Lesser General Public License (LGPL)](./OVP/D3D9Client/LGPL.txt).
+The [D3D9Client graphics engine](./OVP/D3D9Client/LGPL.txt) and third-party components are distributed under their respective licenses.
