@@ -116,6 +116,25 @@ set_target_properties(Quicksave.SpecCheck PROPERTIES
 
 add_test(NAME Orbiter.Version COMMAND ${CMAKE_COMMAND} -P ${CMAKE_CURRENT_SOURCE_DIR}/Orbiter.Version.cmake)
 set_tests_properties(Orbiter.Version PROPERTIES TIMEOUT 30)
+
+# The export table is a PE concept, and the script reads it with the MSVC linker
+if(MSVC)
+	set(export_baseline_args
+		"-DLINKER=${CMAKE_LINKER}"
+		"-DBINARY=$<TARGET_FILE:${OrbiterTgt}>"
+		"-DBASELINE=${CMAKE_CURRENT_SOURCE_DIR}/Orbiter.Exports.txt"
+	)
+	add_test(NAME Orbiter.Exports
+		COMMAND ${CMAKE_COMMAND} ${export_baseline_args} -P ${CMAKE_CURRENT_SOURCE_DIR}/Orbiter.Exports.cmake
+	)
+	set_tests_properties(Orbiter.Exports PROPERTIES TIMEOUT 30)
+	add_custom_target(UpdateExportBaseline
+		COMMAND ${CMAKE_COMMAND} ${export_baseline_args} -DUPDATE=ON -P ${CMAKE_CURRENT_SOURCE_DIR}/Orbiter.Exports.cmake
+		VERBATIM
+	)
+	add_dependencies(UpdateExportBaseline ${OrbiterTgt})
+endif()
+
 if(ORBITER_BUILD_XRSOUND)
 	add_core_test_file(XRSound.Config
 		${ORBITER_SOURCE_ROOT_DIR}/Sound/XRSound/src/XRSoundConfigFileParser.cpp
