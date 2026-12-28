@@ -1,0 +1,37 @@
+BEGIN_HYPERDESC
+Nearby background vessels must not reset time acceleration.
+END_HYPERDESC
+
+BEGIN_ENVIRONMENT
+  System Sol
+  Date MJD 51982.5292925579
+  Script Tests/CollisionWarp
+END_ENVIRONMENT
+
+BEGIN_FOCUS
+  Ship Focus
+END_FOCUS
+
+BEGIN_CAMERA
+  TARGET Focus
+  MODE Cockpit
+  FOV 50.00
+END_CAMERA
+
+BEGIN_SHIPS
+Focus:DeltaGlider
+  STATUS Orbiting Earth
+  RPOS 7000000 10000 0
+  RVEL 0 7546 0
+END
+Station:DeltaGlider
+  STATUS Orbiting Earth
+  RPOS 7000000 0 0
+  RVEL 0 7546 0
+END
+Nearby:DeltaGlider
+  STATUS Orbiting Earth
+  RPOS 7000024 0 0
+  RVEL 0 7546 0
+END
+END_SHIPS
