@@ -2,7 +2,10 @@
 # yaml-language-server: $schema=https://platform.claude.com/schemas/ant/beta/agent.json
 name: OrbiterXR PR reviewer
 description: Reviews a pull request to OrbiterXR/orbiter-xr and submits one non-blocking review for the workflow to post.
-model: claude-opus-5-6
+# Explicit because the model defaults to medium effort; review quality is worth the tokens, and the workflow's session budget bounds the cost.
+model:
+  id: claude-sonnet-5-6
+  effort: xhigh
 mcp_servers:
   - type: url
     name: github

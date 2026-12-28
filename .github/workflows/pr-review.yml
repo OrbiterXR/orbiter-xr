@@ -111,7 +111,7 @@ jobs:
       # The only place to change if the vault is replaced.
       VAULT_ID: vlt_011CiHPRBDystZsjRDD7bQ16
       # Hard spending cap for one session, in US cents
-      BUDGET_CENTS: '300'
+      BUDGET_CENTS: '500'
 
     steps:
     - name: Checkout
