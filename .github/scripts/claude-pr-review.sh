@@ -7,12 +7,13 @@
 # helpers, and because `shellcheck` can lint a file.
 #
 # The agent cannot write to GitHub. It ends its work with a `submit_review` custom tool call; the
-# `review` command validates the input, posts one COMMENT review with the GitHub App's token (so
-# that the bot is its author) and returns the outcome to the session as the tool's result.
+# `review` command validates the input, posts the inline comments as a COMMENT review, creates or
+# edits the pull request's one status comment, both with the GitHub App's token (so that the bot is
+# their author), and returns the outcome to the session as the tool's result.
 #
 #   resolve    decide whether a review was properly requested, and look up the pull request's
 #              head and base commits
-#   review     start the session, answer its submit_review call by posting the review as the
+#   review     start the session, answer its submit_review call by posting the result as the
 #              GitHub App, wait for the session to finish
 #   interrupt  stop the session that a cancelled or failed `review` left behind
 #
@@ -31,10 +32,16 @@ lock_file=.github/claude-review/claude-lock.json
 agent_key=./agents/pr-reviewer.md
 environment_key=./environments/pr-reviewer.yaml
 # Limits for what the agent may submit. They match the tool's schema in the agent definition, which
-# the script does not rely on: all of the folded comments must fit in a review body (65,536).
+# the script does not rely on: the notes and all of the folded comments must fit in a comment
+# (65,536).
 max_comments=30
-max_summary=6000
 max_comment=1500
+max_notes=5
+max_note=600
+# How a later run finds the status comment to edit. Invisible in the rendered comment, and the body
+# must start with it: a new comment fires `issue_comment`, and the workflow ignores this one only
+# because it does not start with /review.
+sticky_marker='<!-- orbiter-xr-ai-review -->'
 # One retry after a refused submission: enough to fix a mistake, not enough to loop on one.
 max_attempts=2
 poll_seconds=${POLL_SECONDS:-15}
@@ -51,8 +58,9 @@ token_expiry=$work/token-expiry
 gh_header=$work/github-header
 
 # What the session's submit_review calls have led to; see `answer_tool_calls`.
+# `posted` means something is on the pull request, so nothing may be submitted again.
 posted=0 gave_up=0 attempts=0 extra_calls=0
-submit_problem='' identity_problem='' review_url=''
+submit_problem='' identity_problem='' sticky_problem='' review_url='' sticky_url=''
 result_text='' result_error=true
 declare -A call_done call_text call_error
 
@@ -209,7 +217,7 @@ trim() {
 github_call() {
 	local method=$1 path=$2 out=$3 data=${4:-} code
 	local args=()
-	# Only reads are retried: repeating a POST could post a second review.
+	# Only reads are retried: repeating a POST could post a second review or comment.
 	if [[ $method == GET ]]; then
 		args+=(--retry 3)
 	else
@@ -290,25 +298,38 @@ cmd_resolve() {
 # problems_in <file>: prints one line per problem with what the agent submitted; nothing if it is
 # valid. The text goes back to the agent, so it names what to fix.
 problems_in() {
-	jq -r --argjson max_comments "$max_comments" --argjson max_summary "$max_summary" \
-		--argjson max_comment "$max_comment" '
+	jq -r --argjson max_comments "$max_comments" --argjson max_comment "$max_comment" \
+		--argjson max_notes "$max_notes" --argjson max_note "$max_note" '
 		def int: type == "number" and . == floor and . >= 1 and . <= 10000000;
 		def text($max): type == "string" and length >= 1 and length <= $max;
 		def unknown($allowed): keys - $allowed | select(length > 0) | join(", ");
 		if type != "object" then "The input must be a JSON object"
 		else
-			(unknown(["body", "comments"]) | "Unknown properties: \(.). Use only body and comments"),
-			(if (.body | text($max_summary)) then empty else "body must be text of 1 to \($max_summary) characters" end),
-			(.comments // [] |
-				if type != "array" then "comments must be an array"
-				elif length > $max_comments then "comments has \(length) entries and the limit is \($max_comments): keep the most important and put the rest in body"
+			(unknown(["complete", "comments", "notes"]) | "Unknown properties: \(.). Use only complete, comments and notes; there is no summary"),
+			(if (.complete | type) == "boolean" then empty else "complete must be true or false" end),
+			(if has("notes") | not then empty
+			 else .notes |
+				if type != "array" then "notes must be an array of strings"
+				elif length > $max_notes then "notes has \(length) entries and the limit is \($max_notes)"
+				else
+					to_entries[] | select(.value | text($max_note) | not)
+					| "notes[\(.key)] must be text of 1 to \($max_note) characters"
+				end
+			 end),
+			(if .complete == false and (.notes == null or .notes == [])
+				then "complete is false: say in notes what was not covered and why" else empty end),
+			(.comments |
+				if type != "array" then "comments must be an array, empty if there are no findings"
+				elif length > $max_comments then "comments has \(length) entries and the limit is \($max_comments): keep the most important"
 				else
 					to_entries[] | "comments[\(.key)]" as $at | .value |
 					if type != "object" then "\($at) must be an object"
 					else
-						(unknown(["path", "line", "start_line", "body"]) | "\($at) has unknown properties: \(.)"),
+						(unknown(["path", "line", "side", "start_line", "body"]) | "\($at) has unknown properties: \(.)"),
 						(if (.path | text(400)) and (.path | explode | all(. >= 32)) then empty else "\($at).path must be a file path" end),
 						(if (.line | int) then empty else "\($at).line must be a positive integer" end),
+						(if .side == "RIGHT" or .side == "LEFT" then empty
+							else "\($at).side must be RIGHT (added or unchanged line) or LEFT (deleted line)" end),
 						(if has("start_line") and ((.start_line | int | not) or ((.line | int) and .start_line >= .line))
 							then "\($at).start_line must be a positive integer below line" else empty end),
 						(if (.body | text($max_comment)) then empty else "\($at).body must be text of 1 to \($max_comment) characters" end)
@@ -317,10 +338,10 @@ problems_in() {
 		end' "$1"
 }
 
-# diff_ranges <output file>: writes {path: [[first, last], ...]}, the new-file lines that the pull
-# request's diff shows in each file. Only those lines can carry a comment on the right-hand side,
-# and a range of lines has to lie in one hunk. A file without a patch (binary, or too large for the
-# API) gets no ranges, so its comments move into the summary.
+# diff_ranges <output file>: writes {path: {RIGHT: [[first, last], ...], LEFT: [...]}}, the new-file
+# and old-file lines that the pull request's diff shows in each file. Only those lines can carry a
+# comment on that side, and a range of lines has to lie in one hunk. A file without a patch (binary,
+# or too large for the API) gets no ranges, so its comments move into the status comment.
 diff_ranges() {
 	local page=1 resp code
 	local pages=()
@@ -334,20 +355,25 @@ diff_ranges() {
 		page=$((page + 1))
 	done
 	jq -s '
-		[.[][] | {key: .filename, value: [
-			(.patch // "" | split("\n")[] | select(startswith("@@ "))
-				| capture("^@@ -[0-9]+(?:,[0-9]+)? \\+(?<start>[0-9]+)(?:,(?<count>[0-9]+))? @@")
-				| (.start | tonumber) as $start | ((.count // "1") | tonumber) as $count
-				| select($count > 0) | [$start, $start + $count - 1])]}]
+		# The header omits a count of 1; a count of 0 means the hunk has no lines on that side.
+		def span($start; $count):
+			($start | tonumber) as $first | (($count // "1") | tonumber) as $n
+			| select($n > 0) | [$first, $first + $n - 1];
+		[.[][] | {key: .filename, value: (
+			[.patch // "" | split("\n")[] | select(startswith("@@ "))
+				| capture("^@@ -(?<old>[0-9]+)(?:,(?<old_count>[0-9]+))? \\+(?<new>[0-9]+)(?:,(?<new_count>[0-9]+))? @@")]
+			| {RIGHT: map(span(.new; .new_count)), LEFT: map(span(.old; .old_count))})}]
 		| from_entries' "${pages[@]}" >"$1"
 	rm -f "${pages[@]}"
 }
 
 # build_review <submission> <ranges file, or "" if unknown> <mode> <output>: the request for GitHub's
-# create-review endpoint, and how many comments it holds inline and how many it folded into the
-# summary. Mode `split` keeps the comments that sit on a line the diff shows and folds the rest,
-# `inline` keeps all of them (the diff could not be read), `folded` keeps none (GitHub refused the
-# anchors). The event is a constant here: nothing the agent sends can change it.
+# create-review endpoint, the sections of the status comment, and how many comments are inline and
+# how many were folded into those sections. Mode `split` keeps the comments that sit on a line the
+# diff shows and folds the rest, `inline` keeps all of them (the diff could not be read), `folded`
+# keeps none (GitHub refused the anchors). The text is written here and not by the agent, so that it
+# cannot turn into a report of what was examined. The review has no body, and its event is a
+# constant: nothing the agent sends can change it.
 build_review() {
 	# A file, not an argument: the ranges of a large pull request would exceed the length of one.
 	local range_args=(--argjson ranges '[null]')
@@ -355,12 +381,12 @@ build_review() {
 	# shellcheck disable=SC2153
 	jq "${range_args[@]}" --arg mode "$3" --arg sha "$HEAD_SHA" '
 		. as $submission
-		| (.comments // [] | map(
+		| (.comments | map(
 			if $mode == "folded" then . + {anchored: false}
 			elif $mode == "inline" or $ranges[0] == null then . + {anchored: true, range_lost: false}
 			else
 				. as $c
-				| ($ranges[0][$c.path] // [] | map(select(.[0] <= $c.line and $c.line <= .[1])) | first) as $hunk
+				| ($ranges[0][$c.path][$c.side] // [] | map(select(.[0] <= $c.line and $c.line <= .[1])) | first) as $hunk
 				| if $hunk == null then . + {anchored: false}
 				  else . + {anchored: true, range_lost: (has("start_line") and .start_line < $hunk[0])} end
 			end)) as $all
@@ -369,39 +395,137 @@ build_review() {
 		| {
 			inline: ($inline | length),
 			folded: ($folded | length),
-			payload: {
+			sections: [
+				(if $submission.complete then empty
+				 else "**Incomplete review:** not all of this change was covered." end),
+				($submission.notes // [] | select(length > 0)
+					| map("- " + gsub("\n"; "\n  ")) | join("\n")),
+				($folded | select(length > 0)
+					| "**Comments that could not be placed on a changed line**\n\n"
+						+ (map("- `\(.path):\(.line | floor)`"
+							+ (if .side == "LEFT" then " (deleted line, old file)" else "" end)
+							+ ": " + (.body | gsub("\n"; "\n  "))) | join("\n")))
+			],
+			review: {
 				commit_id: $sha,
 				event: "COMMENT",
-				body: ($submission.body + (if ($folded | length) > 0 then
-					"\n\n**Comments that could not be placed on a changed line**\n\n"
-					+ ($folded | map("- `\(.path):\(.line | floor)`: " + (.body | gsub("\n"; "\n  "))) | join("\n"))
-					else "" end)),
 				comments: ($inline | map(
-					{path, line: (.line | floor), side: "RIGHT",
+					{path, line: (.line | floor), side,
 					 body: (if .range_lost then "(Lines \(.start_line | floor) to \(.line | floor).) " + .body else .body end)}
-					+ (if has("start_line") and (.range_lost | not) then {start_line: (.start_line | floor), start_side: "RIGHT"} else {} end)))
+					+ (if has("start_line") and (.range_lost | not) then {start_line: (.start_line | floor), start_side: .side} else {} end)))
 			}
 		}' "$1" >"$4"
 }
 
-# publish_review <submission>: posts the review as the app, then sets $posted and the result text for
-# the agent.
+# sticky_body <built file> <review URL, or ""> <output>: the request that creates or edits the status
+# comment.
+sticky_body() {
+	jq --arg marker "$sticky_marker" --arg sha "${HEAD_SHA:0:12}" --arg url "$2" '
+		.inline as $n
+		| (if $n == 1 then "1 inline comment" else "\($n) inline comments" end) as $count
+		| {body: ([
+				"\($marker)\nReviewed commit `\($sha)`.",
+				.sections[],
+				(if $n > 0 then (if $url == "" then "\($count)." else "[\($count)](\($url))." end)
+				 elif .sections == [] then "No findings."
+				 else empty end)
+			] | join("\n\n"))}' "$1" >"$3"
+}
+
+# find_sticky: prints the ID of the oldest status comment on the pull request, or nothing if there is
+# none. The author has to match as well as the marker: anyone can post a comment with the marker, and
+# the app's token can edit other people's comments, so the marker alone would let this script
+# overwrite a stranger's comment. Returns non-zero if the comments could not be read, so that the
+# caller does not take that for "none" and create a duplicate.
+find_sticky() {
+	local page=1 resp=$work/comments.json code id
+	while :; do
+		code=$(github_call GET "/repos/$REPOSITORY/issues/$PR_NUMBER/comments?per_page=100&page=$page" "$resp")
+		if [[ $code != 200 ]]; then
+			echo "::warning::Could not list the pull request's comments (HTTP $code: $(head -c 300 "$resp" | safe))" >&2
+			return 1
+		fi
+		# The API lists the oldest first.
+		id=$(jq -r --arg marker "$sticky_marker" --arg login "${APP_SLUG}[bot]" '
+			[.[] | select(.user.login == $login and .user.type == "Bot" and (.body // "" | startswith($marker)))]
+			| first | .id // empty' "$resp") || return 1
+		[[ -z $id ]] || break
+		(($(jq length "$resp") == 100 && page < 30)) || break
+		page=$((page + 1))
+	done
+	rm -f "$resp"
+	printf '%s' "$id"
+}
+
+# note_identity <problem>: both the review and the status comment can have the wrong author.
+note_identity() {
+	identity_problem="${identity_problem:+$identity_problem; }$1"
+}
+
+# upsert_sticky <built file>: creates the status comment, or edits the one an earlier run created.
+# Sets $sticky_url, or returns non-zero with the reason in $sticky_error.
+upsert_sticky() {
+	local data=$work/sticky.json resp=$work/sticky-response.json id method path want code login
+	id=$(find_sticky) || {
+		sticky_error="the pull request's comments could not be read"
+		return 1
+	}
+	if [[ -n $id ]]; then
+		method=PATCH path=/repos/$REPOSITORY/issues/comments/$id want=200
+	else
+		method=POST path=/repos/$REPOSITORY/issues/$PR_NUMBER/comments want=201
+	fi
+	sticky_body "$1" "$review_url" "$data" || {
+		sticky_error="its text could not be composed"
+		return 1
+	}
+	code=$(github_call "$method" "$path" "$resp" "$data")
+	if [[ $code != "$want" ]]; then
+		sticky_error="HTTP $code: $(head -c 300 "$resp" | safe)"
+		return 1
+	fi
+	sticky_url=$(jq -r '.html_url // empty' "$resp")
+	[[ $sticky_url == https://github.com/* ]] || sticky_url=''
+	if ! jq -e --arg login "${APP_SLUG}[bot]" '.user.login == $login and .user.type == "Bot"' "$resp" >/dev/null; then
+		login=$(jq -r '.user.login // "unknown"' "$resp" | safe 60)
+		note_identity "The status comment was written, but its author is not ${APP_SLUG}[bot] (author $login)"
+	fi
+}
+
+# publish_review <submission>: posts the inline comments as a review, if there are any, then writes
+# the status comment, and sets the state and the result text for the agent.
 publish_review() {
 	local submission=$1 ranges=$work/ranges.json mode=split built=$work/built.json
 	local payload=$work/review-payload.json resp=$work/review-response.json code inline folded login
+	local sticky_error=''
 	if ! diff_ranges "$ranges"; then
 		echo "::warning::Could not read the pull request's files; posting the comments where the agent put them" >&2
 		ranges='' mode=inline
 	fi
 	while :; do
 		build_review "$submission" "$ranges" "$mode" "$built"
-		jq '.payload' "$built" >"$payload"
+		inline=$(jq '.inline' "$built")
+		# A review is only for inline comments; everything else belongs in the status comment.
+		((inline > 0)) || break
+		jq '.review' "$built" >"$payload"
 		code=$(github_call POST "/repos/$REPOSITORY/pulls/$PR_NUMBER/reviews" "$resp" "$payload")
-		[[ $code == 200 || $code == 201 ]] && break
-		if [[ $code == 422 && $mode != folded ]]; then
+		if [[ $code == 200 || $code == 201 ]]; then
+			# Set now: whatever happens next, a second submission would duplicate these comments.
+			posted=1
+			review_url=$(jq -r '.html_url // empty' "$resp")
+			[[ $review_url == https://github.com/* ]] || review_url=''
+			# The point of the app: the review must be its bot's, on the commit that was reviewed.
+			if ! jq -e --arg login "${APP_SLUG}[bot]" --arg sha "$HEAD_SHA" \
+				'.user.login == $login and .user.type == "Bot" and .state == "COMMENTED" and .commit_id == $sha' "$resp" >/dev/null; then
+				login=$(jq -r '.user.login // "unknown"' "$resp" | safe 60)
+				note_identity "A review was posted, but it is not a COMMENT review by ${APP_SLUG}[bot] on the head commit (author $login)"
+			fi
+			break
+		fi
+		if [[ $code == 422 ]]; then
 			# The anchors are checked against the diff by GitHub, which has the last word. One comment
-			# that GitHub refuses must not lose the review, so the comments move into the summary.
-			echo "::warning::GitHub refused the inline comments ($(head -c 300 "$resp" | safe)); posting them in the review body instead" >&2
+			# that GitHub refuses must not lose the review, so the comments move into the status comment.
+			echo "::warning::GitHub refused the inline comments ($(head -c 300 "$resp" | safe)); putting them in the status comment instead" >&2
 			mode=folded
 			continue
 		fi
@@ -410,20 +534,24 @@ publish_review() {
 		result_text="GitHub refused the review, and the agent cannot fix that. Do not call submit_review again; say in your final message that the review could not be posted."
 		return
 	done
-	inline=$(jq '.inline' "$built")
 	folded=$(jq '.folded' "$built")
-	posted=1
-	review_url=$(jq -r '.html_url // empty' "$resp")
-	[[ $review_url == https://github.com/* ]] || review_url=''
-	# The point of the app: the review must be its bot's, on the commit that was reviewed.
-	if ! jq -e --arg login "${APP_SLUG}[bot]" --arg sha "$HEAD_SHA" \
-		'.user.login == $login and .user.type == "Bot" and .state == "COMMENTED" and .commit_id == $sha' "$resp" >/dev/null; then
-		login=$(jq -r '.user.login // "unknown"' "$resp" | safe 60)
-		identity_problem="A review was posted, but it is not a COMMENT review by ${APP_SLUG}[bot] on the head commit (author $login)"
+	if ! upsert_sticky "$built"; then
+		echo "::warning::Could not write the status comment ($sticky_error)" >&2
+		if ((posted)); then
+			sticky_problem="The status comment could not be written ($sticky_error), but the review with inline comments was posted${review_url:+: $review_url}"
+			result_error=false
+			result_text="A review with $inline inline comments was posted, but the status comment could not be written, and the agent cannot fix that. Do not call submit_review again; say so in your final message."
+		else
+			gave_up=1
+			submit_problem="Could not write the status comment ($sticky_error)"
+			result_text="GitHub refused the status comment, so nothing was posted, and the agent cannot fix that. Do not call submit_review again; say in your final message that the review could not be posted."
+		fi
+		return
 	fi
+	posted=1
 	result_error=false
-	result_text="The review was posted with $inline inline comments"
-	((folded == 0)) || result_text+=" and $folded comments moved into the summary because their lines are not in the diff"
+	result_text="Posted the status comment and $inline inline comments"
+	((folded == 0)) || result_text+="; $folded comments moved into the status comment because they could not be placed inline"
 	result_text+=". Do not call submit_review again; finish with one sentence."
 }
 
@@ -643,10 +771,11 @@ Follow your instructions to read the pull request and submit one review with sub
 	((extra_calls == 0)) || echo "::warning::The reviewer called submit_review again after the review was posted ($extra_calls times); the calls were refused"
 
 	# From here on, report every problem before failing, so one run shows all of them.
-	local failed=''
+	local failed='' links=''
 	if ((posted)); then
 		# The review is up; what happened to the session afterwards is only worth a warning.
 		[[ $outcome == end_turn ]] || echo "::warning::The review was posted, but the session did not end cleanly ($outcome)"
+		failed=$sticky_problem
 	else
 		case $outcome in
 		budget_reached) failed="The session reached its budget of $(dollars "$BUDGET_CENTS") without submitting a review" ;;
@@ -671,8 +800,10 @@ Follow your instructions to read the pull request and submit one review with sub
 		summary "- Result: failed ($failed)"
 		die "$failed: $console"
 	fi
-	summary "- Result: review posted${review_url:+: $review_url}"
-	echo "Review posted${review_url:+: $review_url}"
+	links=${sticky_url:+": $sticky_url"}
+	links+=${review_url:+" (inline comments: $review_url)"}
+	summary "- Result: review posted$links"
+	echo "Review posted$links"
 }
 
 cmd_interrupt() {
