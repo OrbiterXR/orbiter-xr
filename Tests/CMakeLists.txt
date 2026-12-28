@@ -70,6 +70,7 @@ endfunction()
 # Register unit tests
 add_core_test_file(Orbiter.ScenarioBasePolicy)
 add_test_file(Lua.Interpreter)
+add_core_test_file(Orbiter.VesselCallbacks)
 add_core_test_file(Collision.CollisionCore
 	${ORBITER_SOURCE_ROOT_DIR}/Src/Orbiter/CollisionCore.cpp
 	${ORBITER_SOURCE_ROOT_DIR}/Src/Orbiter/Vecmat.cpp
@@ -287,6 +288,25 @@ endforeach()
 add_scenario_test(Scenario.ExitCodeIsPropagated "Tests/Harness/ExitCodeTest" NO_SUCCESS_LOG)
 set_tests_properties(Scenario.ExitCodeIsPropagated PROPERTIES
   PASS_REGULAR_EXPRESSION "ExitCodeTest: exiting with code 1 on purpose.*Orbiter returned: 1([^0-9]|$)"
+)
+
+# VESSELEXT test vessel. Its class and scenario are fixtures rather than files in Config and
+# Scenarios, which are installed as a whole while this module is not.
+add_library(VesselExtTest SHARED VesselExtTest.cpp)
+target_include_directories(VesselExtTest PRIVATE ${ORBITER_SOURCE_SDK_INCLUDE_DIR})
+target_link_libraries(VesselExtTest ${ORBITER_LIB} ${ORBITER_SDK_LIB})
+add_dependencies(VesselExtTest ${OrbiterTgt} Orbitersdk)
+set_target_properties(VesselExtTest PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY ${ORBITER_BINARY_VESSEL_DIR}
+  FOLDER Tests
+)
+configure_file(Fixtures/VesselExt/VesselExtTest.cfg
+  "${ORBITER_BINARY_CONFIG_DIR}/Vessels/VesselExtTest.cfg" COPYONLY)
+# The fixed step makes the number of frames, and so of step callbacks, independent of the machine
+add_scenario_test(Scenario.VesselExt "VesselExtTest"
+  SUCCESS_LOG "VesselExtTest: all callbacks passed"
+  FIXTURE_INPUT "${CMAKE_CURRENT_SOURCE_DIR}/Fixtures/VesselExt/VesselExtTest.scn"
+  ORBITER_ARGS --fixedstep=0.1
 )
 
 add_test(NAME ScenarioBase.assertions COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/ScenarioBaseAssertionsTest.cmake")

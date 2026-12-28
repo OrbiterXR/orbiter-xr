@@ -22,6 +22,8 @@
 #include <algorithm>
 #endif
 
+#include <type_traits>
+
 // reference frame flags
 #define FRAME_ECL 0
 #define FRAME_EQU 1
@@ -61,9 +63,9 @@ typedef struct {
  * type, i.e. for retrieving vessel parameter states, or modifying them.
  * It does \e not define any callback functions that Orbiter uses to notify
  * the vessel of events. These are implemented in the VESSEL2 class (derived
- * from %VESSEL). The latest version of the interface is VESSEL3, which
- * implements additional functions. User-defined vessel casses should therefore
- * be derived from %VESSEL3 instead of %VESSEL.
+ * from %VESSEL). The latest version of the interface is VESSELEXT, where
+ * callbacks are registered at run time. User-defined vessel casses should
+ * therefore be derived from %VESSELEXT instead of %VESSEL.
  *
  * For complete vessel module implementations, see the examples in
  * Orbitersdk\\samples, for example Orbitersdk\\samples\\ShuttlePB.
@@ -114,7 +116,9 @@ public:
 	 *  - class VESSEL: version 0
 	 *  - class VESSEL2: version 1
 	 *  - class VESSEL3: version 2
-	 * \sa VESSEL2, VESSEL3
+	 *  - class VESSEL4: version 3
+	 *  - class VESSELEXT: version 4
+	 * \sa VESSEL2, VESSEL3, VESSEL4, VESSELEXT
 	 */
 	inline int Version () const { return version; }
 
@@ -6502,6 +6506,296 @@ public:
 	 *   VESSEL::ActivateNavmode, VESSEL::DeactivateNavmode, VESSEL::ToggleNavmode
 	 */
 	virtual int clbkNavProcess (int mode);
+};
+
+// ======================================================================
+// Vessel callback registration
+// ======================================================================
+
+/**
+ * \brief Untyped callback function pointer, as passed to
+ *   \ref VESSELEXT::RegisterCallback
+ */
+typedef void (*VesselCallbackFn)();
+
+/**
+ * \brief Identifiers and signatures of the vessel callbacks
+ *
+ * Each tag names one callback of the \ref VESSEL2 - \ref VESSEL4 interfaces.
+ * A callback registered for a tag is a function
+ * \code R fn (void *context, Args...) \endcode
+ * where R (Args...) is the tag's \a Signature.
+ * \note Ids are part of the binary interface between add-ons and Orbiter.
+ *   New callbacks take the next free id; an id is never renumbered or reused,
+ *   and its signature never changes.
+ * \note \a DrawHUDGDI is the superseded device context version of clbkDrawHUD.
+ *   Orbiter does not call it; it is only reached by modules which call
+ *   the VESSEL2 method.
+ */
+namespace clbk {
+
+/// \brief Callback id and signature of VESSEL2::clbkSetClassCaps
+struct SetClassCaps { static constexpr int Id = 0; using Signature = void (FILEHANDLE cfg); };
+/// \brief Callback id and signature of VESSEL2::clbkSaveState
+struct SaveState { static constexpr int Id = 1; using Signature = void (FILEHANDLE scn); };
+/// \brief Callback id and signature of VESSEL2::clbkLoadStateEx
+struct LoadStateEx { static constexpr int Id = 2; using Signature = void (FILEHANDLE scn, void *status); };
+/// \brief Callback id and signature of VESSEL2::clbkSetStateEx
+struct SetStateEx { static constexpr int Id = 3; using Signature = void (const void *status); };
+/// \brief Callback id and signature of VESSEL2::clbkPostCreation
+struct PostCreation { static constexpr int Id = 4; using Signature = void (); };
+/// \brief Callback id and signature of VESSEL2::clbkFocusChanged
+struct FocusChanged { static constexpr int Id = 5; using Signature = void (bool getfocus, OBJHANDLE hNewVessel, OBJHANDLE hOldVessel); };
+/// \brief Callback id and signature of VESSEL2::clbkPreStep
+struct PreStep { static constexpr int Id = 6; using Signature = void (double simt, double simdt, double mjd); };
+/// \brief Callback id and signature of VESSEL2::clbkPostStep
+struct PostStep { static constexpr int Id = 7; using Signature = void (double simt, double simdt, double mjd); };
+/// \brief Callback id and signature of VESSEL2::clbkPlaybackEvent
+struct PlaybackEvent { static constexpr int Id = 8; using Signature = bool (double simt, double event_t, const char *event_type, const char *event); };
+/// \brief Callback id and signature of VESSEL2::clbkVisualCreated
+struct VisualCreated { static constexpr int Id = 9; using Signature = void (VISHANDLE vis, int refcount); };
+/// \brief Callback id and signature of VESSEL2::clbkVisualDestroyed
+struct VisualDestroyed { static constexpr int Id = 10; using Signature = void (VISHANDLE vis, int refcount); };
+/// \brief Callback id and signature of VESSEL2::clbkDrawHUD
+struct DrawHUDGDI { static constexpr int Id = 11; using Signature = void (int mode, const HUDPAINTSPEC *hps, HDC hDC); };
+/// \brief Callback id and signature of VESSEL2::clbkRCSMode
+struct RCSMode { static constexpr int Id = 12; using Signature = void (int mode); };
+/// \brief Callback id and signature of VESSEL2::clbkADCtrlMode
+struct ADCtrlMode { static constexpr int Id = 13; using Signature = void (DWORD mode); };
+/// \brief Callback id and signature of VESSEL2::clbkHUDMode
+struct HUDMode { static constexpr int Id = 14; using Signature = void (int mode); };
+/// \brief Callback id and signature of VESSEL2::clbkMFDMode
+struct MFDMode { static constexpr int Id = 15; using Signature = void (int mfd, int mode); };
+/// \brief Callback id and signature of VESSEL2::clbkNavMode
+struct NavMode { static constexpr int Id = 16; using Signature = void (int mode, bool active); };
+/// \brief Callback id and signature of VESSEL2::clbkDockEvent
+struct DockEvent { static constexpr int Id = 17; using Signature = void (int dock, OBJHANDLE mate); };
+/// \brief Callback id and signature of VESSEL2::clbkAnimate
+struct Animate { static constexpr int Id = 18; using Signature = void (double simt); };
+/// \brief Callback id and signature of VESSEL2::clbkConsumeDirectKey
+struct ConsumeDirectKey { static constexpr int Id = 19; using Signature = int (char *kstate); };
+/// \brief Callback id and signature of VESSEL2::clbkConsumeBufferedKey
+struct ConsumeBufferedKey { static constexpr int Id = 20; using Signature = int (DWORD key, bool down, char *kstate); };
+/// \brief Callback id and signature of VESSEL2::clbkLoadGenericCockpit
+struct LoadGenericCockpit { static constexpr int Id = 21; using Signature = bool (); };
+/// \brief Callback id and signature of VESSEL2::clbkLoadPanel
+struct LoadPanel { static constexpr int Id = 22; using Signature = bool (int id); };
+/// \brief Callback id and signature of VESSEL2::clbkPanelMouseEvent
+struct PanelMouseEvent { static constexpr int Id = 23; using Signature = bool (int id, int event, int mx, int my); };
+/// \brief Callback id and signature of VESSEL2::clbkPanelRedrawEvent
+struct PanelRedrawEvent { static constexpr int Id = 24; using Signature = bool (int id, int event, SURFHANDLE surf); };
+/// \brief Callback id and signature of VESSEL2::clbkLoadVC
+struct LoadVC { static constexpr int Id = 25; using Signature = bool (int id); };
+/// \brief Callback id and signature of VESSEL2::clbkVCMouseEvent
+struct VCMouseEvent { static constexpr int Id = 26; using Signature = bool (int id, int event, VECTOR3 &p); };
+/// \brief Callback id and signature of VESSEL2::clbkVCRedrawEvent
+struct VCRedrawEvent { static constexpr int Id = 27; using Signature = bool (int id, int event, SURFHANDLE surf); };
+/// \brief Callback id and signature of VESSEL3::clbkPanelMouseEvent
+struct PanelMouseEventEx { static constexpr int Id = 28; using Signature = bool (int id, int event, int mx, int my, void *context); };
+/// \brief Callback id and signature of VESSEL3::clbkPanelRedrawEvent
+struct PanelRedrawEventEx { static constexpr int Id = 29; using Signature = bool (int id, int event, SURFHANDLE surf, void *context); };
+/// \brief Callback id and signature of VESSEL3::clbkGeneric
+struct Generic { static constexpr int Id = 30; using Signature = int (int msgid, int prm, void *context); };
+/// \brief Callback id and signature of VESSEL3::clbkLoadPanel2D
+struct LoadPanel2D { static constexpr int Id = 31; using Signature = bool (int id, PANELHANDLE hPanel, DWORD viewW, DWORD viewH); };
+/// \brief Callback id and signature of VESSEL3::clbkDrawHUD
+struct DrawHUD { static constexpr int Id = 32; using Signature = bool (int mode, const HUDPAINTSPEC *hps, oapi::Sketchpad *skp); };
+/// \brief Callback id and signature of VESSEL3::clbkRenderHUD
+struct RenderHUD { static constexpr int Id = 33; using Signature = void (int mode, const HUDPAINTSPEC *hps, SURFHANDLE hDefaultTex); };
+/// \brief Callback id and signature of VESSEL3::clbkGetRadiationForce
+struct GetRadiationForce { static constexpr int Id = 34; using Signature = void (const VECTOR3 &mflux, VECTOR3 &F, VECTOR3 &pos); };
+/// \brief Callback id and signature of VESSEL4::clbkNavProcess
+struct NavProcess { static constexpr int Id = 35; using Signature = int (int mode); };
+
+} // namespace clbk
+
+/**
+ * \brief Compile-time support for \ref VESSELEXT::Register
+ */
+namespace vesselcallback {
+
+template<class Signature> struct Abi;
+
+template<class R, class... Args>
+struct Abi<R (Args...)> {
+	/// \brief C function type of a callback with this signature
+	using Fn = R (*)(void *context, Args...);
+
+	/// \brief Callback which invokes a member function on the object passed as context
+	template<class T, auto Method>
+	static R MemberThunk (void *context, Args... args)
+	{
+		return (static_cast<T*>(context)->*Method) (args...);
+	}
+};
+
+/// \brief C function type of the callback identified by \a Tag
+template<class Tag>
+using Fn = typename Abi<typename Tag::Signature>::Fn;
+
+template<class M> struct Member { using Signature = void; };
+
+template<class C, class R, class... Args>
+struct Member<R (C::*)(Args...)> { using Class = C; using Signature = R (Args...); };
+
+template<class C, class R, class... Args>
+struct Member<R (C::*)(Args...) const> { using Class = C; using Signature = R (Args...); };
+
+template<class C, class R, class... Args>
+struct Member<R (C::*)(Args...) noexcept> { using Class = C; using Signature = R (Args...); };
+
+template<class C, class R, class... Args>
+struct Member<R (C::*)(Args...) const noexcept> { using Class = C; using Signature = R (Args...); };
+
+/// \brief True if the member function \a Method has exactly the signature of \a Tag
+template<class Tag, auto Method>
+inline constexpr bool Matches =
+	std::is_same_v<typename Member<decltype (Method)>::Signature, typename Tag::Signature>;
+
+} // namespace vesselcallback
+
+// ======================================================================
+// class VESSELEXT
+// ======================================================================
+/**
+ * \brief Vessel interface with run-time callback registration
+ *
+ * Instead of overriding clbk* virtual methods, a vessel class derived from
+ * VESSELEXT registers the callbacks it implements:
+ * \code
+ * class MyVessel: public VESSELEXT {
+ * public:
+ *     MyVessel (OBJHANDLE hVessel, int fmodel): VESSELEXT (hVessel, fmodel)
+ *     {
+ *         Register<clbk::PreStep, &MyVessel::PreStep> ();
+ *     }
+ *     void PreStep (double simt, double simdt, double mjd);
+ * };
+ * \endcode
+ * A callback can be registered, replaced or unregistered at any time. An
+ * unregistered callback behaves like the VESSEL4 base class method. A
+ * registered callback which also wants that behaviour calls it explicitly,
+ * e.g. \c VESSEL2::clbkSaveState(scn).
+ *
+ * The virtual methods are final. Calling one, e.g. through a VESSEL3 pointer,
+ * invokes the registered callback.
+ */
+// ======================================================================
+// NOTE: Do NOT add data members or virtual methods to this class. New
+// callbacks are new clbk:: ids only, so that the class layout and vtable
+// stay the same for every add-on.
+// ======================================================================
+
+class OAPIFUNC VESSELEXT: public VESSEL4 {
+public:
+	/**
+	 * \brief Creates a VESSELEXT interface for a vessel object.
+	 * \note All callbacks start with the default behaviour.
+	 * \sa VESSEL4
+	 */
+	VESSELEXT (OBJHANDLE hVessel, int fmodel=1);
+
+	/**
+	 * \brief Binds a function to a vessel callback.
+	 * \param id callback identifier, see namespace \ref clbk
+	 * \param fn function of the C signature of \a id, cast to VesselCallbackFn
+	 * \param context value passed to \a fn as its first argument
+	 * \return \e false if the running Orbiter does not know \a id, \a fn is null,
+	 *   or this is not the vessel's module interface (an additional instance
+	 *   created after ovcInit returned). The previous binding is kept in that case.
+	 * \note The signature of \a fn cannot be checked. Prefer \ref Register.
+	 */
+	bool RegisterCallback (int id, VesselCallbackFn fn, void *context);
+
+	/**
+	 * \brief Restores the default behaviour of a callback.
+	 * \param id callback identifier, see namespace \ref clbk
+	 * \return \e false if the running Orbiter does not know \a id, or this is not
+	 *   the vessel's module interface. The binding is unchanged in that case.
+	 */
+	bool UnregisterCallback (int id);
+
+	/**
+	 * \brief Returns \e true if the running Orbiter knows a callback identifier.
+	 * \param id callback identifier, see namespace \ref clbk
+	 */
+	static bool CallbackSupported (int id);
+
+	/**
+	 * \brief Registers a member function of the vessel class as a callback.
+	 * \return see \ref RegisterCallback
+	 * \note The signature of \a Method must match that of \a Tag exactly.
+	 *   \a Method must be a member of the class of this object or of one of its bases.
+	 */
+	template<class Tag, auto Method>
+	bool Register ()
+	{
+		static_assert (vesselcallback::Matches<Tag, Method>,
+			"the member function does not have the signature of the callback");
+		using Class = typename vesselcallback::Member<decltype (Method)>::Class;
+		return RegisterCallback (Tag::Id, reinterpret_cast<VesselCallbackFn>(
+			&vesselcallback::Abi<typename Tag::Signature>::template MemberThunk<Class, Method>),
+			static_cast<Class*>(this));
+	}
+
+	/**
+	 * \brief Registers a free function (or captureless lambda) as a callback.
+	 * \param fn callback function
+	 * \param context value passed to \a fn as its first argument
+	 * \return see \ref RegisterCallback
+	 */
+	template<class Tag>
+	bool Register (vesselcallback::Fn<Tag> fn, void *context)
+	{
+		return RegisterCallback (Tag::Id, reinterpret_cast<VesselCallbackFn>(fn), context);
+	}
+
+	/**
+	 * \brief Restores the default behaviour of a callback.
+	 * \return see \ref UnregisterCallback
+	 */
+	template<class Tag>
+	bool Unregister () { return UnregisterCallback (Tag::Id); }
+
+	/// \name Forwarders to the registered callbacks
+	//@{
+	void clbkSetClassCaps (FILEHANDLE cfg) final;
+	void clbkSaveState (FILEHANDLE scn) final;
+	void clbkLoadStateEx (FILEHANDLE scn, void *status) final;
+	void clbkSetStateEx (const void *status) final;
+	void clbkPostCreation () final;
+	void clbkFocusChanged (bool getfocus, OBJHANDLE hNewVessel, OBJHANDLE hOldVessel) final;
+	void clbkPreStep (double simt, double simdt, double mjd) final;
+	void clbkPostStep (double simt, double simdt, double mjd) final;
+	bool clbkPlaybackEvent (double simt, double event_t, const char *event_type, const char *event) final;
+	void clbkVisualCreated (VISHANDLE vis, int refcount) final;
+	void clbkVisualDestroyed (VISHANDLE vis, int refcount) final;
+	void clbkDrawHUD (int mode, const HUDPAINTSPEC *hps, HDC hDC) final;
+	void clbkRCSMode (int mode) final;
+	void clbkADCtrlMode (DWORD mode) final;
+	void clbkHUDMode (int mode) final;
+	void clbkMFDMode (int mfd, int mode) final;
+	void clbkNavMode (int mode, bool active) final;
+	void clbkDockEvent (int dock, OBJHANDLE mate) final;
+	void clbkAnimate (double simt) final;
+	int clbkConsumeDirectKey (char *kstate) final;
+	int clbkConsumeBufferedKey (DWORD key, bool down, char *kstate) final;
+	bool clbkLoadGenericCockpit () final;
+	bool clbkLoadPanel (int id) final;
+	bool clbkPanelMouseEvent (int id, int event, int mx, int my) final;
+	bool clbkPanelRedrawEvent (int id, int event, SURFHANDLE surf) final;
+	bool clbkLoadVC (int id) final;
+	bool clbkVCMouseEvent (int id, int event, VECTOR3 &p) final;
+	bool clbkVCRedrawEvent (int id, int event, SURFHANDLE surf) final;
+	bool clbkPanelMouseEvent (int id, int event, int mx, int my, void *context) final;
+	bool clbkPanelRedrawEvent (int id, int event, SURFHANDLE surf, void *context) final;
+	int clbkGeneric (int msgid, int prm, void *context) final;
+	bool clbkLoadPanel2D (int id, PANELHANDLE hPanel, DWORD viewW, DWORD viewH) final;
+	bool clbkDrawHUD (int mode, const HUDPAINTSPEC *hps, oapi::Sketchpad *skp) final;
+	void clbkRenderHUD (int mode, const HUDPAINTSPEC *hps, SURFHANDLE hDefaultTex) final;
+	void clbkGetRadiationForce (const VECTOR3 &mflux, VECTOR3 &F, VECTOR3 &pos) final;
+	int clbkNavProcess (int mode) final;
+	//@}
 };
 
 // ======================================================================

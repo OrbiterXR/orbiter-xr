@@ -141,8 +141,8 @@ Vessel::Vessel (const PlanetarySystem *psys, const char *_name, const char *_cla
 	el = new Elements; TRACENEW
 
 	// Set status from parameters
-	if (modIntf.v->Version() >= 1)
-		((VESSEL2*)modIntf.v)->clbkSetStateEx (status);
+	if (HasCallback<clbk::SetStateEx> ())
+		Callback<clbk::SetStateEx> (status);
 	else
 		SetStateEx (status);
 	Setup ();
@@ -200,6 +200,9 @@ Vessel::~Vessel ()
 	ClearDockDefinitions ();
 	if (modIntf.ovcExit) modIntf.ovcExit(modIntf.v);
 	if (modIntf.coreCreated) delete modIntf.v;
+	// The interface is gone, but the teardown below can still reach call sites,
+	// e.g. when docking connections are released
+	callbacks.Clear ();
 	if (classname) {
 		delete []classname;
 		classname = NULL;
@@ -267,8 +270,8 @@ bool Vessel::OpenConfigFile (ifstream &cfgfile) const
 void Vessel::SetClassCaps (ifstream &classf)
 {
 	// Query module for caps
-	if (modIntf.v->Version() >= 1)      // VESSEL2 interface
-		((VESSEL2*)modIntf.v)->clbkSetClassCaps ((FILEHANDLE)&classf);
+	if (HasCallback<clbk::SetClassCaps> ())
+		Callback<clbk::SetClassCaps> ((FILEHANDLE)&classf);
 
 	// Read specs from class or vessel cfg file
 	ReadGenericCaps (classf);
@@ -805,8 +808,8 @@ void Vessel::PostCreation ()
 void Vessel::ModulePostCreation ()
 {
 	// now let the module do its post-creation stuff
-	if (modIntf.v->Version() >= 1)
-		((VESSEL2*)modIntf.v)->clbkPostCreation ();
+	if (HasCallback<clbk::PostCreation> ())
+		Callback<clbk::PostCreation> ();
 	m_hullCachePValid = false;
 	if (g_psys && g_psys->isVessel(this) && g_pOrbiter && g_pOrbiter->Cfg()->CfgPhysicsPrm.bVesselCollision)
 		MarkCollisionOverlapDirty();
@@ -1011,8 +1014,8 @@ void Vessel::SetAngVel_individual (const Vector &omega)
 
 void Vessel::FocusChanged (bool getfocus, Vessel *newvessel, Vessel *oldvessel)
 {
-	if (modIntf.v->Version() >= 1)
-		((VESSEL2*)modIntf.v)->clbkFocusChanged (getfocus, (OBJHANDLE)newvessel, (OBJHANDLE)oldvessel);
+	if (HasCallback<clbk::FocusChanged> ())
+		Callback<clbk::FocusChanged> (getfocus, (OBJHANDLE)newvessel, (OBJHANDLE)oldvessel);
 }
 
 // ==============================================================
@@ -2712,8 +2715,8 @@ void Vessel::RegisterDocking (DWORD did, Vessel *mate, DWORD matedid)
 		dock[did]->matedock = matedid;
 		dock[did]->pending = 0;
 		dock[did]->status = 0;
-		if (modIntf.v->Version() >= 1)
-			((VESSEL2*)modIntf.v)->clbkDockEvent (did, (OBJHANDLE)mate);
+		if (HasCallback<clbk::DockEvent> ())
+			Callback<clbk::DockEvent> (did, (OBJHANDLE)mate);
 	}
 }
 
@@ -2723,8 +2726,8 @@ void Vessel::UnregisterDocking (DWORD did)
 {
 	if (dock[did]->mate) {
 		dock[did]->mate = 0;
-		if (modIntf.v->Version() >= 1)
-			((VESSEL2*)modIntf.v)->clbkDockEvent (did, 0);
+		if (HasCallback<clbk::DockEvent> ())
+			Callback<clbk::DockEvent> (did, nullptr);
 		undock_t = td.SimT0;
 	}
 }
@@ -3786,8 +3789,8 @@ double Vessel::GetSpec (VesselSpec which)
 
 int Vessel::ConsumeDirectKey (char *buffer)
 {
-	if (modIntf.v->Version() >= 1) {
-		return ((VESSEL2*)modIntf.v)->clbkConsumeDirectKey (buffer);
+	if (HasCallback<clbk::ConsumeDirectKey> ()) {
+		return Callback<clbk::ConsumeDirectKey> (buffer);
 	} else {
 		return 0;
 	}
@@ -3799,8 +3802,8 @@ int Vessel::ConsumeBufferedKey (DWORD key, bool down, char *kstate)
 	const Keymap &keymap = g_pOrbiter->keymap;
 
 	// first offer the key to the module
-	if (modIntf.v->Version() >= 1)
-		if (res = ((VESSEL2*)modIntf.v)->clbkConsumeBufferedKey (key, down, kstate)) return res;
+	if (HasCallback<clbk::ConsumeBufferedKey> ())
+		if (res = Callback<clbk::ConsumeBufferedKey> (key, down, kstate)) return res;
 	// If module processes the key, we skip default handler
 
 	if (!down) return 0; // at the moment, only process keydown events
@@ -3925,7 +3928,7 @@ void Vessel::UpdateThrustForces ()
 	// Navigation computer sequences
 	if (navmode) {
 
-		int navmode_core = (modIntf.v->Version() >= 3 ? ((VESSEL4*)modIntf.v)->clbkNavProcess(navmode) : navmode);
+		int navmode_core = (HasCallback<clbk::NavProcess> () ? Callback<clbk::NavProcess> (navmode) : navmode);
 		// allow module to process the navigation modes itself
 			
 		Vector fpmi, *fullpmi;
@@ -4129,11 +4132,11 @@ void Vessel::UpdateRadiationForces ()
 	Vector mflux = GetMomentumFlux() * illum;
 	Vector F, r;
 
-	if (modIntf.v->Version() >= 2) {
+	if (HasCallback<clbk::GetRadiationForce> ()) {
 		// retrieve customised force calculation
 		VECTOR3 Mflux, p, pos;
 		Mflux.x = mflux.x, Mflux.y = mflux.y, Mflux.z = mflux.z;
-		((VESSEL3*)modIntf.v)->clbkGetRadiationForce (Mflux, p, pos);
+		Callback<clbk::GetRadiationForce> (Mflux, p, pos);
 		F.x = p.x, F.y = p.y, F.z = p.z;
 		r.x = pos.x, r.y = pos.y, r.z = pos.z;
 	} else {
@@ -7072,8 +7075,8 @@ void Vessel::Update (bool force)
 
 	// module interface calls
 	if (hVis && animcount) {
-		if (modIntf.v->Version() >= 1)
-			((VESSEL2*)modIntf.v)->clbkAnimate (td.SimT1);
+		if (HasCallback<clbk::Animate> ())
+			Callback<clbk::Animate> (td.SimT1);
 	}
 
 	Flin.Set (Flin_add);    // store current linear force
@@ -7306,63 +7309,62 @@ void Vessel::Timejump (double dt, int mode)
 
 void Vessel::ModulePreStep (double t, double dt, double mjd)
 {
-	if (modIntf.v->Version() >= 1)
-		((VESSEL2*)modIntf.v)->clbkPreStep (t, dt, mjd);
+	if (HasCallback<clbk::PreStep> ())
+		Callback<clbk::PreStep> (t, dt, mjd);
 }
 
 void Vessel::ModulePostStep (double t, double dt, double mjd)
 {
-	if (modIntf.v->Version() >= 1)
-		((VESSEL2*)modIntf.v)->clbkPostStep (t, dt, mjd);
+	if (HasCallback<clbk::PostStep> ())
+		Callback<clbk::PostStep> (t, dt, mjd);
 }
 
 void Vessel::ModuleSignalRCSmode (int mode)
 {
-	if (modIntf.v->Version() >= 1)
-		((VESSEL2*)modIntf.v)->clbkRCSMode (mode);
+	if (HasCallback<clbk::RCSMode> ())
+		Callback<clbk::RCSMode> (mode);
 }
 
 void Vessel::ModuleSignalADCtrlmode (DWORD mode)
 {
-	if (modIntf.v->Version() >= 1)
-		((VESSEL2*)modIntf.v)->clbkADCtrlMode (mode);
+	if (HasCallback<clbk::ADCtrlMode> ())
+		Callback<clbk::ADCtrlMode> (mode);
 }
 
 void Vessel::ModuleSignalNavmode (int mode, bool active)
 {
-	if (modIntf.v->Version() >= 1)
-		((VESSEL2*)modIntf.v)->clbkNavMode (mode, active);
+	if (HasCallback<clbk::NavMode> ())
+		Callback<clbk::NavMode> (mode, active);
 }
 
 void Vessel::DrawHUD (HUD *hud, oapi::Sketchpad *skp)
 {
-	if (modIntf.v->Version() >= 1) {
-		bool drawn = false;
-		if (modIntf.v->Version() >= 2) {
-			drawn = ((VESSEL3*)modIntf.v)->clbkDrawHUD (hud->Mode(), hud->PaintSpec(), skp);
-		}
-	} else
+	if (HasCallback<clbk::DrawHUD> ())
+		Callback<clbk::DrawHUD> (hud->Mode(), hud->PaintSpec(), skp);
+	// A VESSEL2 module has only the device context version, which is not called,
+	// and must not get the default HUD in its place
+	else if (!HasCallback<clbk::DrawHUDGDI> ())
 		hud->DrawDefault (skp);
 }
 
 void Vessel::RenderHUD (HUD *hud, int mode, HUDPAINTSPEC *spec, SURFHANDLE hTex)
 {
-	if (modIntf.v->Version() >= 2)
-		((VESSEL3*)modIntf.v)->clbkRenderHUD (mode, spec, hTex);
+	if (HasCallback<clbk::RenderHUD> ())
+		Callback<clbk::RenderHUD> (mode, spec, hTex);
 	else
 		hud->RenderDefault ();
 }
 
 void Vessel::HUDchanged (int mode)
 {
-	if (modIntf.v->Version() >= 1)
-		((VESSEL2*)modIntf.v)->clbkHUDMode (mode);
+	if (HasCallback<clbk::HUDMode> ())
+		Callback<clbk::HUDMode> (mode);
 }
 
 void Vessel::MFDchanged (int mfd, int mode) const
 {
-	if (modIntf.v->Version() >= 1)
-		((VESSEL2*)modIntf.v)->clbkMFDMode (mfd, mode);
+	if (HasCallback<clbk::MFDMode> ())
+		Callback<clbk::MFDMode> (mfd, mode);
 }
 
 void Vessel::UpdateProxies ()
@@ -7759,8 +7761,8 @@ void Vessel::RegisterVisual (VISHANDLE vis)
 
 	RigidBody::RegisterVisual (vis);
 
-	if (modIntf.v && modIntf.v->Version() >= 1)
-		((VESSEL2*)modIntf.v)->clbkVisualCreated (vis, 1);
+	if (HasCallback<clbk::VisualCreated> ())
+		Callback<clbk::VisualCreated> (vis, 1);
 	g_pane->RedrawCockpitAreas (PANEL_REDRAW_INIT);
 }
 
@@ -7768,36 +7770,36 @@ void Vessel::UnregisterVisual ()
 {
 	if (!hVis) return; // nothing to do
 
-	if (modIntf.v && modIntf.v->Version() >= 1)
-		((VESSEL2*)modIntf.v)->clbkVisualDestroyed (hVis, 1);
+	if (HasCallback<clbk::VisualDestroyed> ())
+		Callback<clbk::VisualDestroyed> (hVis, 1);
 
 	RigidBody::UnregisterVisual();
 }
 
 bool Vessel::SetGenericCockpit () const
 {
-	if (modIntf.v && modIntf.v->Version() >= 1)
-		return ((VESSEL2*)modIntf.v)->clbkLoadGenericCockpit();
+	if (HasCallback<clbk::LoadGenericCockpit> ())
+		return Callback<clbk::LoadGenericCockpit> ();
 	else
 		return true;
 }
 
 bool Vessel::LoadPanel (int which) const
 {
-	if (modIntf.v && modIntf.v->Version() >= 1)
-		return ((VESSEL2*)modIntf.v)->clbkLoadPanel (which);
+	if (HasCallback<clbk::LoadPanel> ())
+		return Callback<clbk::LoadPanel> (which);
 	else
 		return false;
 }
 
 bool Vessel::LoadPanel2D (int which, Panel2D *panel) const
 {
-	if (modIntf.v && modIntf.v->Version() >= 2) {
+	if (HasCallback<clbk::LoadPanel2D> ()) {
 		oapi::GraphicsClient *gc = g_pOrbiter->GetGraphicsClient();
 		if (gc) {
 			DWORD viewW, viewH;
 			gc->clbkGetViewportSize (&viewW, &viewH);
-			return ((VESSEL3*)modIntf.v)->clbkLoadPanel2D (which, (PANELHANDLE)panel, viewW, viewH);
+			return Callback<clbk::LoadPanel2D> (which, (PANELHANDLE)panel, viewW, viewH);
 		}
 	}
 	return false;
@@ -7805,45 +7807,45 @@ bool Vessel::LoadPanel2D (int which, Panel2D *panel) const
 
 bool Vessel::PanelRedrawEvent (int id, int event, SURFHANDLE surf, void *context) const
 {
-	if (modIntf.v && modIntf.v->Version() >= 2 && ((VESSEL3*)modIntf.v)->clbkPanelRedrawEvent (id, event, surf, context))
+	if (HasCallback<clbk::PanelRedrawEventEx> () && Callback<clbk::PanelRedrawEventEx> (id, event, surf, context))
 		return true;
-	else if (modIntf.v && modIntf.v->Version() >= 1)
-		return ((VESSEL2*)modIntf.v)->clbkPanelRedrawEvent (id, event, surf);
+	else if (HasCallback<clbk::PanelRedrawEvent> ())
+		return Callback<clbk::PanelRedrawEvent> (id, event, surf);
 	else
 		return false;
 }
 
 bool Vessel::PanelMouseEvent (int id, int event, int mx, int my, void *context) const
 {
-	if (modIntf.v && modIntf.v->Version() >= 2 && ((VESSEL3*)modIntf.v)->clbkPanelMouseEvent (id, event, mx, my, context))
+	if (HasCallback<clbk::PanelMouseEventEx> () && Callback<clbk::PanelMouseEventEx> (id, event, mx, my, context))
 		return true;
-	else if (modIntf.v && modIntf.v->Version() >= 1)
-		return ((VESSEL2*)modIntf.v)->clbkPanelMouseEvent (id, event, mx, my);
+	else if (HasCallback<clbk::PanelMouseEvent> ())
+		return Callback<clbk::PanelMouseEvent> (id, event, mx, my);
 	else
 		return false;
 }
 
 bool Vessel::LoadVC (int id) const
 {
-	if (modIntf.v && modIntf.v->Version() >= 1)
-		return ((VESSEL2*)modIntf.v)->clbkLoadVC (id);
+	if (HasCallback<clbk::LoadVC> ())
+		return Callback<clbk::LoadVC> (id);
 	else
 		return false;
 }
 
 bool Vessel::VCRedrawEvent (int id, int event, SURFHANDLE surf) const
 {
-	if (modIntf.v && modIntf.v->Version() >= 1)
-		return ((VESSEL2*)modIntf.v)->clbkVCRedrawEvent (id, event, surf);
+	if (HasCallback<clbk::VCRedrawEvent> ())
+		return Callback<clbk::VCRedrawEvent> (id, event, surf);
 	else
 		return false;
 }
 
 bool Vessel::VCMouseEvent (int id, int event, Vector &p) const
 {
-	if (modIntf.v && modIntf.v->Version() >= 1) {
+	if (HasCallback<clbk::VCMouseEvent> ()) {
 		VECTOR3 v = _V(p.x,p.y,p.z);
-		return ((VESSEL2*)modIntf.v)->clbkVCMouseEvent (id, event, v);
+		return Callback<clbk::VCMouseEvent> (id, event, v);
 	}
 	else
 		return false;
@@ -8139,6 +8141,7 @@ bool Vessel::LoadModule (ifstream &classf)
 	bool found;
 	hMod = 0;
 	ClearModule();
+	callbacks.Clear ();
 	modIntf.v = 0;
 	modIntf.coreCreated = false;
 	flightmodel = g_pOrbiter->Cfg()->CfgLogicPrm.FlightModelLevel;
@@ -8157,7 +8160,76 @@ bool Vessel::LoadModule (ifstream &classf)
 		modIntf.v = new VESSEL ((OBJHANDLE)this, flightmodel); TRACENEW
 		modIntf.coreCreated = true;
 	}
+	BindModuleCallbacks ();
 	return found;
+}
+
+// The interface version from which on a module has the callbacks of class T
+template<class T> constexpr int InterfaceVersion = 0;
+template<> constexpr int InterfaceVersion<VESSEL2> = 1;
+template<> constexpr int InterfaceVersion<VESSEL3> = 2;
+template<> constexpr int InterfaceVersion<VESSEL4> = 3;
+
+// Base class, clbk:: tag, method, return type, parameters, arguments
+#define VESSEL_CALLBACKS(X) \
+	X(VESSEL2, SetClassCaps, clbkSetClassCaps, void, (FILEHANDLE cfg), (cfg)) \
+	X(VESSEL2, SaveState, clbkSaveState, void, (FILEHANDLE scn), (scn)) \
+	X(VESSEL2, LoadStateEx, clbkLoadStateEx, void, (FILEHANDLE scn, void *status), (scn, status)) \
+	X(VESSEL2, SetStateEx, clbkSetStateEx, void, (const void *status), (status)) \
+	X(VESSEL2, PostCreation, clbkPostCreation, void, (), ()) \
+	X(VESSEL2, FocusChanged, clbkFocusChanged, void, (bool getfocus, OBJHANDLE hNewVessel, OBJHANDLE hOldVessel), (getfocus, hNewVessel, hOldVessel)) \
+	X(VESSEL2, PreStep, clbkPreStep, void, (double simt, double simdt, double mjd), (simt, simdt, mjd)) \
+	X(VESSEL2, PostStep, clbkPostStep, void, (double simt, double simdt, double mjd), (simt, simdt, mjd)) \
+	X(VESSEL2, PlaybackEvent, clbkPlaybackEvent, bool, (double simt, double event_t, const char *event_type, const char *event), (simt, event_t, event_type, event)) \
+	X(VESSEL2, VisualCreated, clbkVisualCreated, void, (VISHANDLE vis, int refcount), (vis, refcount)) \
+	X(VESSEL2, VisualDestroyed, clbkVisualDestroyed, void, (VISHANDLE vis, int refcount), (vis, refcount)) \
+	X(VESSEL2, DrawHUDGDI, clbkDrawHUD, void, (int mode, const HUDPAINTSPEC *hps, HDC hDC), (mode, hps, hDC)) \
+	X(VESSEL2, RCSMode, clbkRCSMode, void, (int mode), (mode)) \
+	X(VESSEL2, ADCtrlMode, clbkADCtrlMode, void, (DWORD mode), (mode)) \
+	X(VESSEL2, HUDMode, clbkHUDMode, void, (int mode), (mode)) \
+	X(VESSEL2, MFDMode, clbkMFDMode, void, (int mfd, int mode), (mfd, mode)) \
+	X(VESSEL2, NavMode, clbkNavMode, void, (int mode, bool active), (mode, active)) \
+	X(VESSEL2, DockEvent, clbkDockEvent, void, (int dock, OBJHANDLE mate), (dock, mate)) \
+	X(VESSEL2, Animate, clbkAnimate, void, (double simt), (simt)) \
+	X(VESSEL2, ConsumeDirectKey, clbkConsumeDirectKey, int, (char *kstate), (kstate)) \
+	X(VESSEL2, ConsumeBufferedKey, clbkConsumeBufferedKey, int, (DWORD key, bool down, char *kstate), (key, down, kstate)) \
+	X(VESSEL2, LoadGenericCockpit, clbkLoadGenericCockpit, bool, (), ()) \
+	X(VESSEL2, LoadPanel, clbkLoadPanel, bool, (int id), (id)) \
+	X(VESSEL2, PanelMouseEvent, clbkPanelMouseEvent, bool, (int id, int event, int mx, int my), (id, event, mx, my)) \
+	X(VESSEL2, PanelRedrawEvent, clbkPanelRedrawEvent, bool, (int id, int event, SURFHANDLE surf), (id, event, surf)) \
+	X(VESSEL2, LoadVC, clbkLoadVC, bool, (int id), (id)) \
+	X(VESSEL2, VCMouseEvent, clbkVCMouseEvent, bool, (int id, int event, VECTOR3 &p), (id, event, p)) \
+	X(VESSEL2, VCRedrawEvent, clbkVCRedrawEvent, bool, (int id, int event, SURFHANDLE surf), (id, event, surf)) \
+	X(VESSEL3, PanelMouseEventEx, clbkPanelMouseEvent, bool, (int id, int event, int mx, int my, void *context), (id, event, mx, my, context)) \
+	X(VESSEL3, PanelRedrawEventEx, clbkPanelRedrawEvent, bool, (int id, int event, SURFHANDLE surf, void *context), (id, event, surf, context)) \
+	X(VESSEL3, Generic, clbkGeneric, int, (int msgid, int prm, void *context), (msgid, prm, context)) \
+	X(VESSEL3, LoadPanel2D, clbkLoadPanel2D, bool, (int id, PANELHANDLE hPanel, DWORD viewW, DWORD viewH), (id, hPanel, viewW, viewH)) \
+	X(VESSEL3, DrawHUD, clbkDrawHUD, bool, (int mode, const HUDPAINTSPEC *hps, oapi::Sketchpad *skp), (mode, hps, skp)) \
+	X(VESSEL3, RenderHUD, clbkRenderHUD, void, (int mode, const HUDPAINTSPEC *hps, SURFHANDLE hDefaultTex), (mode, hps, hDefaultTex)) \
+	X(VESSEL3, GetRadiationForce, clbkGetRadiationForce, void, (const VECTOR3 &mflux, VECTOR3 &F, VECTOR3 &pos), (mflux, F, pos)) \
+	X(VESSEL4, NavProcess, clbkNavProcess, int, (int mode), (mode))
+
+void Vessel::BindModuleCallbacks ()
+{
+	const int version = modIntf.v->Version ();
+	// VESSELEXT has filled the table from its constructor and registrations
+	if (version >= 4) return;
+
+	// Bound here rather than in the VESSEL2-4 constructors: modules may create
+	// further interface instances for a vessel, and only the one returned by
+	// ovcInit is allowed to receive callbacks
+	callbacks.Clear ();
+
+	// The adapters call the virtual method, so that old modules need no change
+#define BIND_ADAPTER(Base, Tag, Method, R, Params, Args) \
+	if (version >= InterfaceVersion<Base>) { \
+		static_assert (vesselcallback::Matches<clbk::Tag, &Base::Method>); \
+		SetCallbackDefault<clbk::Tag> ( \
+			&vesselcallback::Abi<clbk::Tag::Signature>::MemberThunk<Base, &Base::Method>, \
+			static_cast<Base*>(modIntf.v)); \
+	}
+	VESSEL_CALLBACKS(BIND_ADAPTER)
+#undef BIND_ADAPTER
 }
 
 bool Vessel::RegisterModule (const char *dllname)
@@ -8237,8 +8309,8 @@ bool Vessel::Read (ifstream &scn)
 	//veccpy (vs.arot, _V(0,0,0));
 
 	void *vsptr = (void*)&vs;
-	if (modIntf.v->Version() >= 1) {
-		((VESSEL2*)modIntf.v)->clbkLoadStateEx ((FILEHANDLE)&scn, vsptr);
+	if (HasCallback<clbk::LoadStateEx> ()) {
+		Callback<clbk::LoadStateEx> ((FILEHANDLE)&scn, vsptr);
 		res = true;
 	} else {
 		res = ParseScenarioEx (scn, vsptr);
@@ -8308,8 +8380,8 @@ void Vessel::Write (ostream &scn) const
 	if (classname) scn << ':' << classname;
 	scn << endl;
 
-	if (modIntf.v->Version() >= 1)
-		((VESSEL2*)modIntf.v)->clbkSaveState ((FILEHANDLE)&scn);
+	if (HasCallback<clbk::SaveState> ())
+		Callback<clbk::SaveState> ((FILEHANDLE)&scn);
 	else
 		WriteDefault (scn);
 
@@ -11298,3 +11370,56 @@ int VESSEL4::clbkNavProcess (int mode)
 	return mode;
 }
 
+
+// =======================================================================
+// =======================================================================
+// class VESSELEXT: module interface with run-time callback registration
+
+VESSELEXT::VESSELEXT (OBJHANDLE hVessel, int fmodel) : VESSEL4 (hVessel, fmodel)
+{
+	version = 4;
+
+	// An instance created for a vessel which already has its module interface
+	// must not reset the registrations of that interface
+	if (vessel->modIntf.v) return;
+
+	// The qualified call reaches the base implementation; a virtual call would
+	// come back to the forwarder and from there to this slot again
+#define SET_DEFAULT(Base, Tag, Method, R, Params, Args) \
+	vessel->SetCallbackDefault<clbk::Tag> ([](void *context, auto... args) { \
+		return static_cast<VESSELEXT*>(context)->Base::Method (args...); }, this);
+	VESSEL_CALLBACKS(SET_DEFAULT)
+#undef SET_DEFAULT
+}
+
+// Only the module interface may rebind a vessel's callbacks: a further instance
+// created on the same handle would leave a temporary as the context of a slot.
+// While ovcInit runs the interface is not known yet, so all instances pass.
+
+bool VESSELEXT::RegisterCallback (int id, VesselCallbackFn fn, void *context)
+{
+	if (vessel->modIntf.v && vessel->modIntf.v != this) return false;
+	return vessel->callbacks.Register (id, fn, context);
+}
+
+bool VESSELEXT::UnregisterCallback (int id)
+{
+	if (vessel->modIntf.v && vessel->modIntf.v != this) return false;
+	return vessel->callbacks.Unregister (id);
+}
+
+bool VESSELEXT::CallbackSupported (int id)
+{
+	return VesselCallbackTable<Vessel::nCallback>::Known (id);
+}
+
+// The slot is empty only for an instance created on a vessel whose module has
+// an older interface
+#define DEFINE_FORWARDER(Base, Tag, Method, R, Params, Args) \
+R VESSELEXT::Method Params \
+{ \
+	if (vessel->HasCallback<clbk::Tag> ()) return vessel->Callback<clbk::Tag> Args; \
+	return Base::Method Args; \
+}
+VESSEL_CALLBACKS(DEFINE_FORWARDER)
+#undef DEFINE_FORWARDER

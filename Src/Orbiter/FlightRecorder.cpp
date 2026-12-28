@@ -715,10 +715,10 @@ void Vessel::FRecorder_PlayEvent ()
 						sa->SetText (s+5);
 					}
 				}
-			} else if (modIntf.v->Version() >= 1) { // pass event to vessel
+			} else if (HasCallback<clbk::PlaybackEvent> ()) { // pass event to vessel
 				e = s+(strlen(s)+1);
 				//e = strtok (NULL, " \t");
-				((VESSEL2*)modIntf.v)->clbkPlaybackEvent (td.SimT1, frec_eng_simt, s, e);
+				Callback<clbk::PlaybackEvent> (td.SimT1, frec_eng_simt, s, e);
 			}
 		}
 		*FRatc_stream >> frec_eng_simt;
