@@ -49,6 +49,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string>
+#include <variant>
 
 using namespace std;
 
@@ -5584,20 +5585,26 @@ void Vessel::ApplyAnimationToHullCache() {
         }
     };
 
-    std::unordered_map<MGROUP_TRANSFORM*, MGROUP_TRANSFORM*> tempTransMap;
+    // Clones are held by value as their concrete type: MGROUP_TRANSFORM has no virtual destructor
+    // (and can't gain one without breaking the add-on ABI), so they must not be deleted through it.
+    using TransformClone = std::variant<MGROUP_TRANSFORM, MGROUP_ROTATE, MGROUP_TRANSLATE, MGROUP_SCALE>;
+    auto CloneTransform = [](const MGROUP_TRANSFORM& t) -> TransformClone {
+        switch (t.Type()) {
+            case MGROUP_TRANSFORM::ROTATE: return static_cast<const MGROUP_ROTATE&>(t);
+            case MGROUP_TRANSFORM::TRANSLATE: return static_cast<const MGROUP_TRANSLATE&>(t);
+            case MGROUP_TRANSFORM::SCALE: return static_cast<const MGROUP_SCALE&>(t);
+            default: return t;
+        }
+    };
+
+    // GetTrans hands out pointers into the map while it still grows, which relies on
+    // unordered_map keeping element addresses stable across rehashing.
+    std::unordered_map<MGROUP_TRANSFORM*, TransformClone> tempTransMap;
     auto GetTrans = [&](MGROUP_TRANSFORM* t) -> MGROUP_TRANSFORM* {
         if (!t) return nullptr;
         auto it = tempTransMap.find(t);
-        if (it == tempTransMap.end()) {
-            MGROUP_TRANSFORM* cloned = nullptr;
-            if (t->Type() == MGROUP_TRANSFORM::ROTATE) cloned = new MGROUP_ROTATE(*(MGROUP_ROTATE*)t);
-            else if (t->Type() == MGROUP_TRANSFORM::TRANSLATE) cloned = new MGROUP_TRANSLATE(*(MGROUP_TRANSLATE*)t);
-            else if (t->Type() == MGROUP_TRANSFORM::SCALE) cloned = new MGROUP_SCALE(*(MGROUP_SCALE*)t);
-            else cloned = new MGROUP_TRANSFORM(*t);
-            tempTransMap.emplace(t, cloned);
-            return cloned;
-        }
-        return it->second;
+        if (it == tempTransMap.end()) it = tempTransMap.emplace(t, CloneTransform(*t)).first;
+        return std::visit([](auto& clone) -> MGROUP_TRANSFORM* { return &clone; }, it->second);
     };
 
     auto groupRangeLess = [](const HullGroupRange& a, const HullGroupRange& b) {
@@ -5728,10 +5735,6 @@ void Vessel::ApplyAnimationToHullCache() {
                 } break;
             }
         }
-    }
-
-    for (auto& pair : tempTransMap) {
-        delete pair.second;
     }
 }
 
