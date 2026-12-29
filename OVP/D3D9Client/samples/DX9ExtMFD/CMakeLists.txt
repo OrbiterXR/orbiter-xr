@@ -12,7 +12,7 @@ add_dependencies(DX9ExtMFD
 )
 
 target_link_libraries(DX9ExtMFD
-	${OrbiterTgt}
+	${OrbiterCoreTgt}
 	Orbitersdk
 )
 

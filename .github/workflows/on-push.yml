@@ -43,3 +43,11 @@ jobs:
     uses: ./.github/workflows/reusable-build.yml
     with:
       os: windows-2022
+
+  # The option is off in every other build, so only this job notices when a change breaks it
+  core-dll:
+    name: Core DLL
+    uses: ./.github/workflows/reusable-build.yml
+    with:
+      os: windows-2022
+      core-dll: true

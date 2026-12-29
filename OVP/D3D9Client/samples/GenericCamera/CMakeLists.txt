@@ -13,7 +13,7 @@ add_dependencies(GenericCamera
 )
 
 target_link_libraries(GenericCamera
-	${OrbiterTgt}
+	${OrbiterCoreTgt}
 	Orbitersdk
 )
 

@@ -6,7 +6,7 @@ set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -SAFESEH:NO")
 FetchContent_MakeAvailable(imgui)
 FetchContent_MakeAvailable(implot)
 
-# Sources for all Orbiter executable targets
+# Sources of the core
 set(common_src
 # General source files
 	Astro.cpp
@@ -31,7 +31,6 @@ set(common_src
 	State.cpp
 	Vecmat.cpp
 	VectorMap.cpp
-	WinMain.cpp
     ConsoleManager.cpp
 	TimeData.cpp
 # Launchpad
@@ -153,7 +152,14 @@ set(Orbiter_depends
 )
 
 # Orbiter executable (graphics server version)
-add_executable(Orbiter ${common_src})
+if(ORBITER_CORE_DLL)
+  add_library(${OrbiterCoreTgt} SHARED ${common_src} DllMain.cpp)
+  add_executable(${OrbiterTgt} WinMain.cpp Launcher.rc)
+else()
+  add_executable(${OrbiterTgt} ${common_src} WinMain.cpp)
+  # WinMain.cpp is linked into the module that exports OrbiterMain, so it must not import it
+  set_source_files_properties(WinMain.cpp PROPERTIES COMPILE_DEFINITIONS OAPI_IMPLEMENTATION)
+endif()
 
 set(ORB_VERSION_HEADER "${CMAKE_CURRENT_BINARY_DIR}/CoreVersion.generated.h")
 add_custom_target(OrbiterVersionInfo
@@ -162,35 +168,53 @@ add_custom_target(OrbiterVersionInfo
 	DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/GenerateCoreVersion.cmake
 	VERBATIM
 )
-add_dependencies(Orbiter OrbiterVersionInfo)
+add_dependencies(${OrbiterCoreTgt} OrbiterVersionInfo)
 
-set_target_properties(Orbiter
+set_target_properties(${OrbiterCoreTgt}
+	PROPERTIES
+	RUNTIME_OUTPUT_DIRECTORY ${ORBITER_BINARY_ROOT_DIR}
+	COMPILE_DEFINITIONS "NOGRAPHICS;DIRECTINPUT_VERSION=0x0800"
+	FOLDER Core
+)
+
+set_target_properties(${OrbiterTgt}
 	PROPERTIES
 	LINK_FLAGS "/SUBSYSTEM:CONSOLE /ENTRY:WinMainCRTStartup"
 	RUNTIME_OUTPUT_DIRECTORY ${ORBITER_BINARY_ROOT_DIR}
 	OUTPUT_NAME Orbiter
 	VS_DEBUGGER_WORKING_DIRECTORY ${ORBITER_BINARY_ROOT_DIR}
-	COMPILE_DEFINITIONS "NOGRAPHICS;DIRECTINPUT_VERSION=0x0800"
 	FOLDER Core
 )
 
-target_include_directories(Orbiter PUBLIC ${Orbiter_includes} ${TRACY_CLIENT_INCLUDE} ${imgui_SOURCE_DIR}/ ${imgui_SOURCE_DIR}/backends ${implot_SOURCE_DIR}/)
+target_include_directories(${OrbiterCoreTgt} PUBLIC ${Orbiter_includes} ${TRACY_CLIENT_INCLUDE} ${imgui_SOURCE_DIR}/ ${imgui_SOURCE_DIR}/backends ${implot_SOURCE_DIR}/)
 
-target_link_libraries(Orbiter ${Orbiter_common_libs} ${Orbiter_libs} ${TRACY_CLIENT})
+target_link_libraries(${OrbiterCoreTgt} ${Orbiter_common_libs} ${Orbiter_libs} ${TRACY_CLIENT})
 
-add_dependencies(Orbiter ${Orbiter_depends})
+add_dependencies(${OrbiterCoreTgt} ${Orbiter_depends})
+
+if(ORBITER_CORE_DLL)
+  # Add-on projects link the core's import library as Orbiter.lib, whichever module it names
+  set_target_properties(${OrbiterCoreTgt} PROPERTIES ARCHIVE_OUTPUT_NAME Orbiter)
+  # The linker writes an import library for an exe as soon as it exports anything. Under its default
+  # name that file would replace the core's
+  set_target_properties(${OrbiterTgt} PROPERTIES ARCHIVE_OUTPUT_NAME OrbiterLauncher)
+
+  target_include_directories(${OrbiterTgt} PRIVATE ${ORBITER_SOURCE_SDK_INCLUDE_DIR})
+  # By file, as the modules do: the target would pass its own libraries on to the launcher
+  target_link_libraries(${OrbiterTgt} ${ORBITER_LIB})
+  add_dependencies(${OrbiterTgt} ${OrbiterCoreTgt})
+
+  install(TARGETS ${OrbiterCoreTgt} RUNTIME DESTINATION ${ORBITER_INSTALL_ROOT_DIR})
+else()
+  set_target_properties(${OrbiterTgt} PROPERTIES ENABLE_EXPORTS 1)
+endif()
 
 # Installation: Orbiter executable (graphics-server versions)
-install(TARGETS Orbiter	RUNTIME DESTINATION ${ORBITER_INSTALL_ROOT_DIR})
-
-# If the standard Orbiter executable is not built...
-set_target_properties(Orbiter PROPERTIES ENABLE_EXPORTS 1)
-
-# ...we have to use the NG version to export the API links
-install(FILES $<TARGET_LINKER_FILE:Orbiter>	DESTINATION ${ORBITER_INSTALL_SDK_DIR}/lib)
+install(TARGETS ${OrbiterTgt} RUNTIME DESTINATION ${ORBITER_INSTALL_ROOT_DIR})
+install(FILES ${ORBITER_LIB} DESTINATION ${ORBITER_INSTALL_SDK_DIR}/lib)
 
 # Copy library to its Orbitersdk/lib location so that external project integrated into the build can find it
-add_custom_command(TARGET ${OrbiterTgt}	POST_BUILD
+add_custom_command(TARGET ${OrbiterCoreTgt} POST_BUILD
 	COMMAND ${CMAKE_COMMAND} -E make_directory ${ORBITER_BINARY_SDK_DIR}/lib
 	COMMAND ${CMAKE_COMMAND} -E copy ${ORBITER_LIB} ${ORBITER_BINARY_SDK_DIR}/lib/ 
 )

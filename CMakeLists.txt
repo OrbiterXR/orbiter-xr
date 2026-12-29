@@ -179,10 +179,6 @@ configure_file(${CMAKE_CURRENT_SOURCE_DIR}/cmake/pdftex_fix.bat.in ${PDFTEX_CMD}
 
 # =====================================================================================
 
-set(OrbiterTgt Orbiter)
-set(ORBITER_LIB $<TARGET_LINKER_FILE:Orbiter>)
-
-# =====================================================================================
 # Build Spice module for celbodies. If false, build legacy (VSOP87/ELP82,etc)
 set(SPICE_BUILD TRUE)
 
@@ -247,6 +243,21 @@ option(ORBITER_TRACY_PROFILER
 	"Build orbiter with profiler support"
 	OFF
 )
+
+option(ORBITER_CORE_DLL
+	"Build the core as OrbiterCore.dll, started by a thin Orbiter.exe"
+	OFF
+)
+
+# Modules depend on OrbiterTgt, so that building one gives a tree that can run it, and link ORBITER_LIB.
+# OrbiterCoreTgt is the target that contains and exports the core
+set(OrbiterTgt Orbiter)
+if(ORBITER_CORE_DLL)
+  set(OrbiterCoreTgt OrbiterCore)
+else()
+  set(OrbiterCoreTgt ${OrbiterTgt})
+endif()
+set(ORBITER_LIB $<TARGET_LINKER_FILE:${OrbiterCoreTgt}>)
 
 include(cmake/tracy.cmake)
 
