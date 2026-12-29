@@ -16,7 +16,7 @@ add_dependencies(DrawOrbits
 )
 
 target_link_libraries(DrawOrbits
-	${OrbiterTgt}
+	${OrbiterCoreTgt}
 	Orbitersdk
 )
 

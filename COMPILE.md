@@ -55,6 +55,7 @@ Every `windows-x64-*` preset configures with Ninja and `cl`, builds in `out/buil
 | `windows-x64-debug` | Debug | yes | Day-to-day development. |
 | `windows-x64-release` | Release | yes | Optimized build, the one CI builds by default. |
 | `windows-x64-asan` | Debug with `ORBITER_SANITIZER=address` | yes | AddressSanitizer runs. Needs the **C++ AddressSanitizer** component (`Microsoft.VisualStudio.Component.VC.ASAN`). |
+| `windows-x64-coredll` | Debug with `ORBITER_CORE_DLL=ON` | yes | The core as `OrbiterCore.dll` instead of part of `Orbiter.exe`. |
 | `windows-x64-tracy` | Release with `ORBITER_TRACY_PROFILER=ON` | no, configure only | Profiling with Tracy. Build with `cmake --build out/build/windows-x64-tracy` and test with `ctest --test-dir out/build/windows-x64-tracy`. |
 
 Pass extra options with `-D` on the configure command, for example `cmake --preset windows-x64-release -DORBITER_MAKE_TESTS=OFF`.
@@ -77,6 +78,7 @@ The files go into `out/install/Orbiter`. Without `--prefix`, the install goes to
 | --- | --- | --- |
 | `ORBITER_BUILD_D3D9CLIENT` | `ON` | Builds the D3D9 graphics client; needs the DirectX SDK. Keep it `ON`: with `OFF` the build currently fails, because the Lua interpreter includes `gcCoreAPI.h`, which only the D3D9 client project generates. |
 | `ORBITER_BUILD_XRSOUND` | `ON` | Builds the XRSound module, which adds sound. |
+| `ORBITER_CORE_DLL` | `OFF` | Builds the core as `OrbiterCore.dll` and `Orbiter.exe` as a thin launcher for it. The SDK's `Orbiter.lib` then imports from `OrbiterCore.dll`. Add-on binaries built against `Orbiter.exe` do not load in such a build. |
 | `ORBITER_MAKE_DOC` | `OFF` | Builds the documentation; see [Building documentation](#building-documentation). |
 | `ORBITER_MAKE_TESTS` | `ON` | Builds the unit tests that `ctest` runs. Fetches Catch2. |
 | `ORBITER_SANITIZER` | `OFF` | Sanitizer to build with: `address` (AddressSanitizer) or `leak` (MSVC CRT debug heap). |

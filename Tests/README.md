@@ -8,7 +8,7 @@ Unit tests have a default timeout of 30 seconds for whole suite
 
 ## Export baseline
 
-`Orbiter.Exports` fails when the set of names exported by `Orbiter.exe` differs from `Orbiter.Exports.txt`, because add-ons import them by name. To accept an intended change, regenerate the file:
+`Orbiter.Exports` fails when the set of names exported by the core (`Orbiter.exe`, or `OrbiterCore.dll` with `ORBITER_CORE_DLL=ON`) differs from `Orbiter.Exports.txt`, because add-ons import them by name. To accept an intended change, regenerate the file:
 
 ```
 cmake --build --preset windows-x64-debug --target UpdateExportBaseline

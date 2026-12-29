@@ -111,6 +111,14 @@
       }
     },
     {
+      "name": "windows-x64-coredll",
+      "displayName": "x64 Core DLL",
+      "inherits": "windows-x64-debug",
+      "cacheVariables": {
+        "ORBITER_CORE_DLL": "ON"
+      }
+    },
+    {
       "name": "windows-x64-tracy",
       "displayName": "x64 Tracy Profiler",
       "inherits": "windows-x64-release",
@@ -135,6 +143,11 @@
       "name": "windows-x64-asan",
       "displayName": "x64 ASan",
       "configurePreset": "windows-x64-asan"
+    },
+    {
+      "name": "windows-x64-coredll",
+      "displayName": "x64 Core DLL",
+      "configurePreset": "windows-x64-coredll"
     },
     {
       "name": "linux-x64-debug",
@@ -175,6 +188,11 @@
     {
       "name": "windows-x64-asan",
       "configurePreset": "windows-x64-asan",
+      "inherits": "test-base"
+    },
+    {
+      "name": "windows-x64-coredll",
+      "configurePreset": "windows-x64-coredll",
       "inherits": "test-base"
     },
     {

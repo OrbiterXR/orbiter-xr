@@ -131,7 +131,7 @@ set_tests_properties(Orbiter.Version PROPERTIES TIMEOUT 30)
 if(MSVC)
 	set(export_baseline_args
 		"-DLINKER=${CMAKE_LINKER}"
-		"-DBINARY=$<TARGET_FILE:${OrbiterTgt}>"
+		"-DBINARY=$<TARGET_FILE:${OrbiterCoreTgt}>"
 		"-DBASELINE=${CMAKE_CURRENT_SOURCE_DIR}/Orbiter.Exports.txt"
 	)
 	add_test(NAME Orbiter.Exports
@@ -143,6 +143,15 @@ if(MSVC)
 		VERBATIM
 	)
 	add_dependencies(UpdateExportBaseline ${OrbiterTgt})
+
+  add_test(NAME Orbiter.ImportLibrary
+    COMMAND ${CMAKE_COMMAND}
+      "-DLINKER=${CMAKE_LINKER}"
+      "-DLIBRARY=${ORBITER_BINARY_SDK_DIR}/lib/Orbiter.lib"
+      "-DMODULE=$<TARGET_FILE_NAME:${OrbiterCoreTgt}>"
+      -P ${CMAKE_CURRENT_SOURCE_DIR}/Orbiter.ImportLibrary.cmake
+  )
+  set_tests_properties(Orbiter.ImportLibrary PROPERTIES TIMEOUT 30)
 endif()
 
 if(ORBITER_BUILD_XRSOUND)

@@ -1,8 +1,9 @@
 // Copyright (c) OrbiterXR contributors
 // Licensed under the MIT License
 
-// This file is linked into the module that exports OrbiterMain, so it must not import it
-#define OAPI_IMPLEMENTATION
+// Enable visual styles. Source: https://msdn.microsoft.com/en-us/library/windows/desktop/bb773175(v=vs.85).aspx
+// Only the manifest of the exe selects the common controls version for the whole process
+#pragma comment(linker,"\"/manifestdependency:type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
 
 #include <windows.h>
 #include "OrbiterMain.h"

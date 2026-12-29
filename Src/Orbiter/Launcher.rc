@@ -1,0 +1,7 @@
+// Copyright (c) OrbiterXR contributors
+// Licensed under the MIT License
+
+#include "resource.h"
+
+// Explorer and the taskbar take the application's icon from the exe
+IDI_MAIN_ICON           ICON                    "Orbiter.ico"

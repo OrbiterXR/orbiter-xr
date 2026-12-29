@@ -19,7 +19,7 @@ add_dependencies(TerrainToolKit
 )
 
 target_link_libraries(TerrainToolKit
-	${OrbiterTgt}
+	${OrbiterCoreTgt}
 	Orbitersdk
 	Msimg32.lib
 	Comctl32.lib
