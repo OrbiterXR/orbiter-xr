@@ -2,8 +2,9 @@ name: PR Review
 
 # A Claude Managed Agent reviews a pull request when a maintainer asks for it: comment `/review` on
 # the pull request. The agent has no write access to GitHub: it hands its review to this workflow,
-# which posts one non-blocking COMMENT review as the orbiter-xr-ai-review GitHub App. The agent, its
-# environment and the rest of the setup are described in .github/AGENTS.md.
+# which, as the orbiter-xr-ai-review GitHub App, posts inline findings in a non-blocking COMMENT
+# review and keeps one status comment per pull request. The agent, its environment and the rest of
+# the setup are described in .github/AGENTS.md.
 #
 # issue_comment workflows run from the default branch, with the default branch's copy of this file,
 # whoever comments and wherever the pull request comes from. This workflow must therefore never
@@ -110,7 +111,7 @@ jobs:
       # The only place to change if the vault is replaced.
       VAULT_ID: vlt_011CiHPRBDystZsjRDD7bQ16
       # Hard spending cap for one session, in US cents
-      BUDGET_CENTS: '300'
+      BUDGET_CENTS: '500'
 
     steps:
     - name: Checkout
@@ -125,7 +126,8 @@ jobs:
     # Trades this job's identity token for an installation token of the review app, with nothing
     # stored: no private key, no secret. The token is valid for one hour, which outlasts the job, and
     # the action revokes it when the job ends. Without `owner` and `repositories` it can only reach
-    # this repository, and it is cut down to the one permission that posting a review needs.
+    # this repository, and it is cut down to the one permission that posting a review and the status
+    # comment on a pull request needs.
     - name: App token
       id: app-token
       uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
