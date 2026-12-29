@@ -22963,7 +22963,8 @@ static ma_result ma_context_get_device_info_from_IAudioClient__wasapi(ma_context
                     ma_channel_map_init_standard(ma_standard_channel_map_microsoft, defaultChannelMap, ma_countof(defaultChannelMap), channels);
 
                     MA_ZERO_OBJECT(&wf);
-                    wf.cbSize     = sizeof(wf);
+                    /* OrbiterXR: backport of upstream 6d478cd00f (dev-0.12). sizeof(wf) makes IsFormatSupported() read 18 bytes past `wf`. Drop when upgrading to a version that has it. */
+                    wf.cbSize     = 22;    /* Extension size, excluding the 18-byte WAVEFORMATEX header. Unlike in many other Win32 APIs, in this context this is *not* the size of the entire struct. It's only the size of the extra data. */
                     wf.wFormatTag = WAVE_FORMAT_EXTENSIBLE;
                     wf.nChannels  = (WORD)channels;
                     wf.dwChannelMask     = ma_channel_map_to_channel_mask__win32(defaultChannelMap, channels);
@@ -26179,7 +26180,8 @@ static ma_result ma_config_to_WAVEFORMATEXTENSIBLE(ma_format format, ma_uint32 c
     }
 
     MA_ZERO_OBJECT(pWF);
-    pWF->cbSize                      = sizeof(*pWF);
+    /* OrbiterXR: backport of upstream 1d33f9326c (dev-0.12). sizeof(*pWF) declares 18 bytes more than the struct has. Drop when upgrading to a version that has it. */
+    pWF->cbSize                      = 22;   /* Extension size, excluding the 18-byte WAVEFORMATEX header. */
     pWF->wFormatTag                  = WAVE_FORMAT_EXTENSIBLE;
     pWF->nChannels                   = (WORD)channels;
     pWF->nSamplesPerSec              = (DWORD)sampleRate;
