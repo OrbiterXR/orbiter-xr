@@ -27,11 +27,6 @@ using namespace oapi;
 extern char DBG_MSG[256];
 extern Orbiter *g_pOrbiter;
 
-static int x_sizeframe = GetSystemMetrics (SM_CXSIZEFRAME);
-static int y_sizeframe = GetSystemMetrics (SM_CYSIZEFRAME);
-static int x_fixedframe = GetSystemMetrics (SM_CXFIXEDFRAME);
-static int y_fixedframe = GetSystemMetrics (SM_CYFIXEDFRAME);
-
 static bool doflip = true;
 static void RenderNotifications();
 

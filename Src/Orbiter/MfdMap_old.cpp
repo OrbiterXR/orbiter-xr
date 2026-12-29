@@ -7,6 +7,7 @@
 #include "Celbody.h"
 #include "Planet.h"
 #include "Base.h"
+#include "ThisModule.h"
 
 using namespace std;
 
@@ -474,7 +475,7 @@ SURFHANDLE Instrument_MapOld::LoadBitmap (const char *cbuf, int *w, int *h)
 
 	// Load bitmap
 	char *path = g_pOrbiter->TexPath (cbuf, ".bmp");
-	HBITMAP hbm = (HBITMAP)LoadImage (GetModuleHandle(NULL), path, IMAGE_BITMAP, 0, 0, LR_CREATEDIBSECTION);
+	HBITMAP hbm = (HBITMAP)LoadImage (orbiter::ThisModule(), path, IMAGE_BITMAP, 0, 0, LR_CREATEDIBSECTION);
 	if (!hbm)
 		hbm = (HBITMAP)LoadImage (NULL, path, IMAGE_BITMAP, 0, 0, LR_LOADFROMFILE|LR_CREATEDIBSECTION);
 	if (!hbm)

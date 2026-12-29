@@ -621,6 +621,7 @@
 ?OpenModeHelp@ExternMFD@@QEBA_NXZ
 ?OrbitStabilised@VESSEL@@QEBA_NXZ
 ?OrbiterInstance@GraphicsClient@oapi@@IEBAPEAUHINSTANCE__@@XZ
+?OrbiterMain@@YAHPEAUHINSTANCE__@@0PEADH@Z
 ?ParseScenarioLine@VESSEL@@QEBAXPEADPEAUVESSELSTATUS@@@Z
 ?ParseScenarioLineEx@VESSEL@@QEBAXPEADPEAX@Z
 ?Pixel@Sketchpad@oapi@@UEAAXHHK@Z

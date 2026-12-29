@@ -15,6 +15,7 @@
 #include "DlgMgr.h"
 #include "Log.h"
 #include "Util.h"
+#include "ThisModule.h"
 #include "resource.h"
 #include <wincodec.h>
 #include <filesystem>
@@ -342,7 +343,7 @@ void GraphicsClient::ShowDefaultSplash ()
 	//const DWORD bmw = rw, bmh = (rw*10)/16; // source image is 1920x1200, i.e. 16/20 aspect ratio
 	const DWORD bmw = min(rw, (rh*16)/10);
 	const DWORD bmh = (bmw*10)/16;
-	HMODULE hMod = GetModuleHandle(NULL);
+	HMODULE hMod = orbiter::ThisModule();
 	HRSRC hRsrc = FindResource(hMod,MAKEINTRESOURCE(IDR_IMAGE1), "IMAGE");
 	HGLOBAL hGlob = LoadResource(hMod, hRsrc);
 	BYTE *pBuf = (BYTE*)LockResource(hGlob);

@@ -31,6 +31,7 @@ set(common_src
 	State.cpp
 	Vecmat.cpp
 	VectorMap.cpp
+	WinMain.cpp
     ConsoleManager.cpp
 	TimeData.cpp
 # Launchpad

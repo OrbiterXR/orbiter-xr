@@ -11,7 +11,7 @@
 #   than failed.
 # - Orbiter writes to Orbiter.log, not to stdout, so on failure the end of the log is echoed to
 #   make the ctest output self-explanatory.
-# - Exit code 0 does not prove that the test script ran: WinMain returns 0 when Orbiter::Create
+# - Exit code 0 does not prove that the test script ran: OrbiterMain returns 0 when Orbiter::Create
 #   fails, so a script test also has to leave its success line in Orbiter.log.
 # - Scenario.cfg moves the scenario folder to Testing/Scenarios, which this script fills with a
 #   fresh copy of the repository's Scenarios folder. A normal session close writes the

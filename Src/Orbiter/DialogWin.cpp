@@ -12,10 +12,19 @@
 
 extern Orbiter *g_pOrbiter;
 
-static int x_sizeframe = GetSystemMetrics (SM_CXSIZEFRAME);
-static int y_sizeframe = GetSystemMetrics (SM_CYSIZEFRAME);
-static int x_fixedframe = GetSystemMetrics (SM_CXFIXEDFRAME);
-static int y_fixedframe = GetSystemMetrics (SM_CYFIXEDFRAME);
+struct FrameMetrics {
+	int x_size  = GetSystemMetrics (SM_CXSIZEFRAME);
+	int y_size  = GetSystemMetrics (SM_CYSIZEFRAME);
+	int x_fixed = GetSystemMetrics (SM_CXFIXEDFRAME);
+	int y_fixed = GetSystemMetrics (SM_CYFIXEDFRAME);
+};
+
+// Read on first use: a static initialiser of a DLL runs under the loader lock, where User32 must not be called
+static const FrameMetrics &Frame ()
+{
+	static const FrameMetrics metrics;
+	return metrics;
+}
 
 DialogWin *DialogWin::dlg_create = 0;
 
@@ -269,9 +278,9 @@ void DialogWin::PaintTitleButtons ()
 	int x0, y0;
 	GetWindowRect (hWnd, &r);
 	if (GetWindowLongPtr (hWnd, GWL_STYLE) & WS_THICKFRAME) {
-		x0 = -y_sizeframe,  y0 = x_sizeframe;
+		x0 = -Frame().y_size,  y0 = Frame().x_size;
 	} else {
-		x0 = -y_fixedframe, y0 = x_fixedframe;
+		x0 = -Frame().y_fixed, y0 = Frame().x_fixed;
 	}
 	x0 += r.right-r.left-15;
 	HDC hDC = GetWindowDC (hWnd);
@@ -313,9 +322,9 @@ bool DialogWin::CheckTitleButtons (const POINTS &pt)
 	int ym = pt.y-r.top;
 	int x0, y0;
 	if (GetWindowLongPtr (hWnd, GWL_STYLE) & WS_THICKFRAME) {
-		x0 = y_sizeframe,  y0 = x_sizeframe;
+		x0 = Frame().y_size,  y0 = Frame().x_size;
 	} else {
-		x0 = y_fixedframe, y0 = x_fixedframe;
+		x0 = Frame().y_fixed, y0 = Frame().x_fixed;
 	}
 	if (ym < y0 || ym >= y0+15) return false;
 	int nbt = (r.right-pt.x-x0)/16;
