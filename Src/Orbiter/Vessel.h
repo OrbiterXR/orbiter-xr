@@ -26,10 +26,18 @@
 #include <cmath>
 #include <cstdio>
 #include <fstream>
+#include <utility>
 #include <vector>
 
 #include "Vesselbase.h"
+#include "VesselCallbackTable.h"
 #include "Log.h"
+
+// Not declared in the SDK: add-ons look them up by name (VesselCallbackAPI.h),
+// and one that imported them would not load on an Orbiter without them
+DLLCLBK bool oapiRegisterVesselCallback (VESSEL *vessel, int id, VesselCallbackFn fn, void *context);
+DLLCLBK bool oapiUnregisterVesselCallback (VESSEL *vessel, int id);
+DLLCLBK bool oapiVesselCallbackSupported (int id);
 
 class Elements;
 class CelestialBody;
@@ -224,6 +232,7 @@ class Vessel: public VesselBase {
 	friend class VESSEL;
 	friend class VESSEL2;
 	friend class VESSEL3;
+	friend class VESSELEXT;
 	friend class Pane;
 	friend class DefaultPanel;
 	friend class VVessel;
@@ -1451,6 +1460,31 @@ protected:
 		VESSEL_Exit ovcExit;
 		bool coreCreated;
 	} modIntf;
+
+	static constexpr int nCallback = clbk::NavProcess::Id + 1; // one past the last id
+	VesselCallbackTable<nCallback> callbacks; // the only path to the module's clbk functions
+
+	void BindModuleCallbacks ();
+	// fill the callback table according to the interface of modIntf.v
+
+	// Entry points for VESSEL2-4 modules, see VesselCallbackAPI.h
+	friend bool ::oapiRegisterVesselCallback (VESSEL *vessel, int id, VesselCallbackFn fn, void *context);
+	friend bool ::oapiUnregisterVesselCallback (VESSEL *vessel, int id);
+	friend bool ::oapiVesselCallbackSupported (int id);
+
+	template<class Tag>
+	void SetCallbackDefault (vesselcallback::Fn<Tag> fn, void *context)
+	{ callbacks.SetDefault (Tag::Id, reinterpret_cast<VesselCallbackFn>(fn), context); }
+
+	template<class Tag>
+	bool HasCallback () const { return callbacks.Has (Tag::Id); }
+
+	template<class Tag, class... Args>
+	auto Callback (Args&&... args) const
+	{
+		const auto &slot = callbacks[Tag::Id];
+		return reinterpret_cast<vesselcallback::Fn<Tag>>(slot.fn) (slot.context, std::forward<Args>(args)...);
+	}
 
 	TOUCHDOWN_VTX *HullvtxFirst ();
 	TOUCHDOWN_VTX *HullvtxNext ();
