@@ -309,6 +309,34 @@ add_scenario_test(Scenario.VesselExt "VesselExtTest"
   ORBITER_ARGS --fixedstep=0.1
 )
 
+# VESSEL4 test vessel using the optional registration of VesselCallbackAPI.h
+add_library(VesselLegacyCallbackTest SHARED VesselLegacyCallbackTest.cpp)
+target_include_directories(VesselLegacyCallbackTest PRIVATE ${ORBITER_SOURCE_SDK_INCLUDE_DIR})
+target_link_libraries(VesselLegacyCallbackTest ${ORBITER_LIB} ${ORBITER_SDK_LIB})
+add_dependencies(VesselLegacyCallbackTest ${OrbiterTgt} Orbitersdk)
+set_target_properties(VesselLegacyCallbackTest PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY ${ORBITER_BINARY_VESSEL_DIR}
+  FOLDER Tests
+)
+configure_file(Fixtures/VesselLegacyCallback/VesselLegacyCallbackTest.cfg
+  "${ORBITER_BINARY_CONFIG_DIR}/Vessels/VesselLegacyCallbackTest.cfg" COPYONLY)
+add_scenario_test(Scenario.VesselLegacyCallbacks "VesselLegacyCallbackTest"
+  SUCCESS_LOG "VesselLegacyCallbackTest: all callbacks passed"
+  FIXTURE_INPUT "${CMAKE_CURRENT_SOURCE_DIR}/Fixtures/VesselLegacyCallback/VesselLegacyCallbackTest.scn"
+  ORBITER_ARGS --fixedstep=0.1
+)
+# An import of a registration entry point would keep the module from loading on an Orbiter without
+# it, which no test against this build's Orbiter.exe can notice
+if(MSVC)
+  add_test(NAME Vessel.LegacyCallbackImports
+    COMMAND "${CMAKE_LINKER}" /dump /imports "$<TARGET_FILE:VesselLegacyCallbackTest>")
+  set_tests_properties(Vessel.LegacyCallbackImports PROPERTIES
+    TIMEOUT 30
+    PASS_REGULAR_EXPRESSION "VESSEL4@@"
+    FAIL_REGULAR_EXPRESSION "VESSELEXT;VesselCallback"
+  )
+endif()
+
 add_test(NAME ScenarioBase.assertions COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/ScenarioBaseAssertionsTest.cmake")
 
 # Noninstalled runtime fixture for the legacy scenario API.

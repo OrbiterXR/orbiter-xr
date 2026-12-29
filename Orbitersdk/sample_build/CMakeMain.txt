@@ -71,6 +71,7 @@ set(APIHeaders
     ${INCLUDE_DIR}/OrbiterAPI.h
 	${INCLUDE_DIR}/DrawAPI.h
 	${INCLUDE_DIR}/VesselAPI.h
+	${INCLUDE_DIR}/VesselCallbackAPI.h
 	${INCLUDE_DIR}/MFDAPI.h
 	${INCLUDE_DIR}/CelBodyAPI.h
 	${INCLUDE_DIR}/ModuleAPI.h

@@ -22,9 +22,33 @@ public:
 - `Unregister<clbk::X> ()` restores the default behaviour.
 - Only the interface returned by `ovcInit` can change bindings: on any other `VESSELEXT` instance for the vessel, `Register` and `Unregister` return `false` once `ovcInit` has returned.
 - A free function or captureless lambda can be registered with a context pointer: `Register<clbk::X> (fn, context)`.
+- With multiple inheritance, a method implemented in a separate base class outside the `VESSELEXT` inheritance chain cannot be registered directly; it does not compile. Register a method of the vessel class that calls it, or a lambda with a pointer to that base as context.
 - A tag is named after its method without the `clbk` prefix. Where the method is overloaded, `PanelMouseEventEx` and `PanelRedrawEventEx` are the `VESSEL3` versions with a context argument, `DrawHUD` is the `Sketchpad` version and `DrawHUDGDI` the superseded device context version, which the core never calls.
 - A callback that wants the default behaviour as well calls the base implementation explicitly, e.g. `VESSEL2::clbkSaveState (scn)`.
 - The module entry points `ovcInit` and `ovcExit` are unchanged.
+
+## Use from VESSEL2, VESSEL3 and VESSEL4
+
+An add-on whose DLL must also load on an Orbiter without this feature (mainline Orbiter) cannot derive from `VESSELEXT`, because it would import symbols that are missing there. It keeps its `VESSEL2`–`VESSEL4` base and its virtual methods, and registers callbacks where the running core supports that:
+
+```cpp
+#include "Orbitersdk.h"
+#include "VesselCallbackAPI.h"
+
+void MyVessel::clbkSetClassCaps (FILEHANDLE cfg) // MyVessel: public VESSEL4
+{
+	if (!vesselcallback::Register<clbk::PreStep, &MyVessel::PreStep> (this)) {
+		// no support: the core keeps calling MyVessel::clbkPreStep
+	}
+}
+```
+
+- `Register` may be called from `clbkSetClassCaps` on. In the constructor and in `ovcInit` it returns `false`, because the core binds the virtual methods only when `ovcInit` returns.
+- A registered callback replaces the virtual method for calls made by the core. `vesselcallback::Unregister<clbk::X> (this)` restores the virtual method.
+- `vesselcallback::Supported<clbk::X> ()` may be called at any time, also in the constructor.
+- All three return `false` on a core without the feature and for an id the core does not know. As for `VESSELEXT`, only the interface returned by `ovcInit` can change bindings.
+- A module that calls the virtual method itself still gets the virtual method, not the registered callback: only `VESSELEXT` has the forwarders. This includes `clbkGeneric`, which the core never calls and the Lua interpreter calls directly, so keep overriding it.
+- `Register<clbk::X> (this, fn, context)` takes a free function. The multiple inheritance limit of `VESSELEXT` does not apply, because the vessel class is known from `this`.
 
 ## Model
 
@@ -44,7 +68,7 @@ flowchart LR
 | Vessel interface | Slot contents |
 | --- | --- |
 | `VESSEL` | empty: the core runs its no-module behaviour |
-| `VESSEL2`, `VESSEL3`, `VESSEL4` | adapters that call the virtual method, installed by the core when `ovcInit` returns |
+| `VESSEL2`, `VESSEL3`, `VESSEL4` | adapters that call the virtual method, installed by the core when `ovcInit` returns; replaced per id by `vesselcallback::Register` |
 | `VESSELEXT` | the base-class default for every slot, replaced per id by `Register` |
 
 Adapters are bound to the interface that `ovcInit` returns, not in the `VESSEL2`–`VESSEL4` constructors: a module may create further interface instances for a vessel, and those must not receive its callbacks. For the same reason a `VESSELEXT` constructed for a vessel that already has its module interface leaves the table unchanged.
@@ -72,6 +96,16 @@ bool VESSELEXT::UnregisterCallback (int id);
 static bool VESSELEXT::CallbackSupported (int id);
 ```
 
+For `VESSEL2`–`VESSEL4` modules the core exports the same operations with C linkage:
+
+```cpp
+bool oapiRegisterVesselCallback (VESSEL *vessel, int id, VesselCallbackFn fn, void *context);
+bool oapiUnregisterVesselCallback (VESSEL *vessel, int id);
+bool oapiVesselCallbackSupported (int id);
+```
+
+The SDK headers do not declare them, so an add-on cannot import them by accident. `VesselCallbackAPI.h` looks them up with `GetProcAddress` in the executable of the process. This keeps working if the core moves to a DLL and `Orbiter.exe` forwards its exports ([#66](https://github.com/OrbiterXR/orbiter-xr/issues/66)), because `GetProcAddress` follows forwarders.
+
 The typed layer (`clbk::` tags and the `Register` templates) is header-only. Each tag declares its id and signature, so a mismatched function fails to compile.
 
 ## Adding a callback
@@ -88,6 +122,9 @@ No existing declaration changes.
 - **Integer ids with typed tags, not names.** Signatures are checked at compile time and registration needs no string lookup. A name would bind as late, but an add-on could register a function of the wrong type.
 - **One dispatch path with adapters for `VESSEL2`–`VESSEL4`.** Each call site holds one rule instead of a version check per interface generation. Existing vessels pay one extra indirect call per callback.
 - **Defaults instead of empty slots on `VESSELEXT`.** Call sites need no "is it registered" branch, and unregistering cannot leave a vessel without behaviour.
+
+- **Run-time lookup for `VESSEL2`–`VESSEL4`, not an import library.** One missing import keeps Windows from loading the whole DLL, so an add-on could not even ask whether the feature exists.
+- **A separate header for that lookup.** `VesselAPI.h` does not include `<windows.h>`, and add-ons that do not need the lookup should not get it.
 
 ## Why not derive from VESSEL
 

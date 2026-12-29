@@ -8,6 +8,7 @@
 #include "DrawAPI.h"
 #include "OrbiterAPI.h"
 #include "VesselAPI.h"
+#include "VesselCallbackAPI.h"
 #include "VesselCallbackTable.h"
 
 #include "catch2/catch_all.hpp"
@@ -179,6 +180,26 @@ TEST_CASE ("A typed thunk passes arguments and return values through", "[vesselc
 	Thunk<clbk::GetRadiationForce, &Target::GetRadiationForce> () (&target, mflux, F, pos);
 	CHECK (F.y == 2.0);
 	CHECK (pos.z == 1.0);
+}
+
+namespace {
+
+// Never constructed: this test does not link the simulator
+struct LegacyVessel: public VESSEL4 {
+	void PreStep (double, double, double) {}
+};
+
+} // namespace
+
+// This executable exports no Orbiter functions, like an Orbiter without callback
+// registration. Scenario.VesselLegacyCallbacks covers an Orbiter which has it.
+TEST_CASE ("The helper for older interfaces fails cleanly without core support", "[vesselcallbacks]")
+{
+	LegacyVessel *vessel = nullptr;
+	CHECK_FALSE (vesselcallback::Supported<clbk::PreStep> ());
+	CHECK_FALSE (vesselcallback::Register<clbk::PreStep, &LegacyVessel::PreStep> (vessel));
+	CHECK_FALSE (vesselcallback::Register<clbk::PreStep> (vessel, [](void *, double, double, double) {}, nullptr));
+	CHECK_FALSE (vesselcallback::Unregister<clbk::PreStep> (vessel));
 }
 
 // ---------------------------------------------------------------------------

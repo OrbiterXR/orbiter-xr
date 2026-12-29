@@ -40,6 +40,7 @@
 #include "Mesh.h"
 #include "CollisionCore.h"
 #include "elevmgr.h"
+#include "VesselCallbackAPI.h"
 #include <fstream>
 #include <iomanip>
 #include <map>
@@ -11423,3 +11424,37 @@ R VESSELEXT::Method Params \
 }
 VESSEL_CALLBACKS(DEFINE_FORWARDER)
 #undef DEFINE_FORWARDER
+
+// =======================================================================
+// Callback registration for VESSEL2-4 module interfaces
+
+// The SDK helper casts the looked-up addresses to these types
+static_assert (std::is_same_v<decltype (&oapiRegisterVesselCallback), vesselcallback::RegisterVesselCallbackProc>);
+static_assert (std::is_same_v<decltype (&oapiUnregisterVesselCallback), vesselcallback::UnregisterVesselCallbackProc>);
+static_assert (std::is_same_v<decltype (&oapiVesselCallbackSupported), vesselcallback::VesselCallbackSupportedProc>);
+
+// Stricter than VESSELEXT, which is also accepted while ovcInit runs: the
+// adapters are bound after ovcInit and would overwrite an earlier registration
+static Vessel *ModuleVessel (VESSEL *intf)
+{
+	if (!intf) return nullptr;
+	Vessel *vessel = (Vessel*)intf->GetHandle ();
+	return vessel->GetModuleInterface () == intf ? vessel : nullptr;
+}
+
+bool oapiRegisterVesselCallback (VESSEL *vessel, int id, VesselCallbackFn fn, void *context)
+{
+	Vessel *v = ModuleVessel (vessel);
+	return v && v->callbacks.Register (id, fn, context);
+}
+
+bool oapiUnregisterVesselCallback (VESSEL *vessel, int id)
+{
+	Vessel *v = ModuleVessel (vessel);
+	return v && v->callbacks.Unregister (id);
+}
+
+bool oapiVesselCallbackSupported (int id)
+{
+	return VesselCallbackTable<Vessel::nCallback>::Known (id);
+}

@@ -6725,7 +6725,12 @@ public:
 	 * \brief Registers a member function of the vessel class as a callback.
 	 * \return see \ref RegisterCallback
 	 * \note The signature of \a Method must match that of \a Tag exactly.
-	 *   \a Method must be a member of the class of this object or of one of its bases.
+	 *   \a Method must be a member of the class of this object, or of one of its
+	 *   bases which itself derives from VESSELEXT or is a base of it.
+	 * \note With multiple inheritance, a method implemented in a separate base class
+	 *   outside the VESSELEXT inheritance chain cannot be registered directly: it
+	 *   does not compile. Register a method of the vessel class which calls it, or
+	 *   use the free function version with a pointer to that base as context.
 	 */
 	template<class Tag, auto Method>
 	bool Register ()
