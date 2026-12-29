@@ -6,6 +6,14 @@ Unit tests are written as .cpp files in this directory and registered using `add
 
 Unit tests have a default timeout of 30 seconds for whole suite
 
+## Export baseline
+
+`Orbiter.Exports` fails when the set of names exported by `Orbiter.exe` differs from `Orbiter.Exports.txt`, because add-ons import them by name. To accept an intended change, regenerate the file:
+
+```
+cmake --build --preset windows-x64-debug --target UpdateExportBaseline
+```
+
 ## Integration tests
 
 Integration tests are implemented by
