@@ -5,6 +5,9 @@
 
 LRESULT FAR PASCAL MsgProc_PropertyList (HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam);
 
+// Declared without dllimport because this library is linked into the core as well as into add-ons
+HINSTANCE oapiGetOrbiterInstance ();
+
 void RegisterPropertyList (HINSTANCE hInst)
 {
 	WNDCLASS wndClass;
@@ -22,8 +25,8 @@ void RegisterPropertyList (HINSTANCE hInst)
 	wndClass.lpszClassName = "OrbiterCtrl_PropertyList";
 	RegisterClass (&wndClass);
 
-	HMODULE hExeInst = GetModuleHandle (NULL);
-	PropertyList::hBmpArrows = LoadBitmap (hExeInst, MAKEINTRESOURCE (286));
+	// The bitmap is a resource of the core, whichever module registers the control
+	PropertyList::hBmpArrows = LoadBitmap (oapiGetOrbiterInstance (), MAKEINTRESOURCE (286));
 }
 
 void UnregisterPropertyList (HINSTANCE hInst)

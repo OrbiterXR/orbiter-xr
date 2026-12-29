@@ -48,6 +48,7 @@ void CustomCtrl::RegisterClass(HINSTANCE hInstance)
 	ZeroMemory(&wc, sizeof(WNDCLASSEX));
 	wc.cbSize = sizeof(WNDCLASSEX);
 	wc.cbWndExtra = 8;
+	wc.hInstance = hInstance;
 	wc.hCursor = LoadCursor(hInstance, IDC_ARROW);
 	wc.lpfnWndProc = CustomCtrl::s_WndProc;
 	wc.lpszClassName = "OrbiterDlgCtrl";

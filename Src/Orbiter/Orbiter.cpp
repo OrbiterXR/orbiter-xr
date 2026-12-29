@@ -32,6 +32,8 @@
 #include "Vessel.h"
 #include "resource.h"
 #include "Orbiter.h"
+#include "OrbiterMain.h"
+#include "ThisModule.h"
 #include "CoreVersion.h"
 #include "Launchpad.h"
 #include "MenuInfoBar.h"
@@ -196,11 +198,11 @@ class PlaybackAnnotation: public ScreenAnnotation
 };
 
 // =======================================================================
-// WinMain()
+// OrbiterMain()
 // Application entry containing message loop
 
 
-INT WINAPI WinMain (HINSTANCE hInstance, HINSTANCE, LPSTR strCmdLine, INT nCmdShow)
+int OrbiterMain (HINSTANCE, HINSTANCE, LPSTR strCmdLine, int)
 {
 #ifdef _CRTDBG_MAP_ALLOC
 	_CrtSetDbgFlag(_CRTDBG_ALLOC_MEM_DF | _CRTDBG_LEAK_CHECK_DF);
@@ -234,11 +236,11 @@ INT WINAPI WinMain (HINSTANCE hInstance, HINSTANCE, LPSTR strCmdLine, INT nCmdSh
 	//srand ((unsigned)time (NULL));
 	srand(12345);
 
-	oapiRegisterCustomControls(hInstance);
+	oapiRegisterCustomControls(g_pOrbiter->GetInstance());
 
 	HRESULT hr;
 	// Create application
-	if (FAILED (hr = g_pOrbiter->Create (hInstance))) {
+	if (FAILED (hr = g_pOrbiter->Create ())) {
 		LOGOUT("Application creation failed");
 		MessageBox (NULL, "Application creation failed!\nTerminating.",
 			"Orbiter Error", MB_OK | MB_ICONERROR);
@@ -337,6 +339,7 @@ Orbiter::Orbiter ()
 	bFullscreen     = false;
 	viewW = viewH = viewBPP = 0;
 	gclient         = NULL;
+	hInst           = orbiter::ThisModule();
 	hRenderWnd      = NULL;
 	hBk             = NULL;
 	hScnInterp      = NULL;
@@ -403,7 +406,7 @@ Orbiter::~Orbiter ()
 // Name: Create()
 // Desc: This method selects a D3D device
 //-----------------------------------------------------------------------------
-HRESULT Orbiter::Create (HINSTANCE hInstance)
+HRESULT Orbiter::Create ()
 {
 	if (m_pLaunchpad) return S_OK; // already created
 
@@ -415,7 +418,6 @@ HRESULT Orbiter::Create (HINSTANCE hInstance)
 	LoadLibrary ("riched20.dll");
 
 	// parameter manager - parses from master config file
-	hInst = hInstance;
 	if (!pConfig->CfgCmdlinePrm.bCfgFromCinOnly)
 		if (!pConfig->Read(m_sMasterConfigFile)) {
 			LOGOUT_WARN("Configuration file %s not found. Reverting to default settings.",
@@ -429,7 +431,7 @@ HRESULT Orbiter::Create (HINSTANCE hInstance)
 	}
 	strcpy (cfgpath, pConfig->CfgDirPrm.ConfigDir);   cfglen = strlen (cfgpath);
 
-	if (FAILED (hr = pDI->Create (hInstance))) return hr;
+	if (FAILED (hr = pDI->Create (hInst))) return hr;
 
 	// validate configuration
 	if (pConfig->CfgJoystickPrm.Joy_idx > GetDInput()->NumJoysticks()) pConfig->CfgJoystickPrm.Joy_idx = 0;
@@ -440,8 +442,8 @@ HRESULT Orbiter::Create (HINSTANCE hInstance)
     pState = new State(); TRACENEW
 
 	// Register main dialog window class
-	GetClassInfo (hInstance, "#32770", &wndClass); // override default dialog class
-	wndClass.hIcon = LoadIcon (hInstance, MAKEINTRESOURCE (IDI_MAIN_ICON));
+	GetClassInfo (hInst, "#32770", &wndClass); // override default dialog class
+	wndClass.hIcon = LoadIcon (hInst, MAKEINTRESOURCE (IDI_MAIN_ICON));
 	RegisterClass (&wndClass);
 
 	// Find out if we are running under Linux/WINE
@@ -451,8 +453,8 @@ HRESULT Orbiter::Create (HINSTANCE hInstance)
 	bWINEenv = (ret == ERROR_SUCCESS);
 
 	// Register HTML viewer class
-	RegisterHtmlCtrl (hInstance, UseHtmlInline());
-	CustomCtrl::RegisterClass (hInstance);
+	RegisterHtmlCtrl (hInst, UseHtmlInline());
+	CustomCtrl::RegisterClass (hInst);
 
 	if (pConfig->CfgCmdlinePrm.bFastExit)
 		SetFastExit(true);
@@ -460,7 +462,7 @@ HRESULT Orbiter::Create (HINSTANCE hInstance)
 		OpenVideoTab();
 
 	if (pConfig->CfgDemoPrm.bBkImage) {
-		hBk = CreateDialog (hInstance, MAKEINTRESOURCE(IDD_DEMOBK), NULL, BkMsgProc);
+		hBk = CreateDialog (hInst, MAKEINTRESOURCE(IDD_DEMOBK), NULL, BkMsgProc);
 		ShowWindow (hBk, SW_MAXIMIZE);
 	}
 	

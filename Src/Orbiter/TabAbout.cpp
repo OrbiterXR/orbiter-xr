@@ -12,6 +12,7 @@
 #include "CoreVersion.h"
 #include "TabAbout.h"
 #include "Util.h"
+#include "ThisModule.h"
 #include "Help.h"
 #include "resource.h"
 #include "about.hpp"
@@ -81,7 +82,7 @@ INT_PTR CALLBACK orbiter::AboutTab::AboutProc (HWND hWnd, UINT uMsg, WPARAM wPar
 	switch (uMsg) {
 	case WM_INITDIALOG:
 		SetWindowText(GetDlgItem(hWnd, IDC_MSG),
-			(char*)LockResource(LoadResource(NULL, FindResource(NULL, MAKEINTRESOURCE(lParam), "TEXT")))
+			(char*)LockResource(LoadResource(ThisModule(), FindResource(ThisModule(), MAKEINTRESOURCE(lParam), "TEXT")))
 		);
 		return TRUE;
 	case WM_COMMAND:

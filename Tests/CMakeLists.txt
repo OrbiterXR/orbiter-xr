@@ -87,6 +87,16 @@ add_core_test_file(Orbiter.Config
 	${ORBITER_SOURCE_ROOT_DIR}/Src/Orbiter/Vecmat.cpp
 )
 
+# The same helper compiled into a DLL, where it must not name the exe
+add_library(ThisModuleFixture SHARED ThisModuleFixture.cpp)
+target_include_directories(ThisModuleFixture PRIVATE ${ORBITER_SOURCE_ROOT_DIR}/Src/Orbiter)
+set_target_properties(ThisModuleFixture PROPERTIES
+	RUNTIME_OUTPUT_DIRECTORY ${ORBITER_BINARY_ROOT_DIR}
+	FOLDER Tests
+)
+add_core_test_file(Orbiter.ThisModule)
+target_link_libraries(Orbiter.ThisModule ThisModuleFixture)
+
 # Runtime fixtures for verifying the optional Quicksave hook through Orbiter's
 # real plugin loading and scenario-save paths. These targets are built for
 # Debug acceptance runs but are not installed with Orbiter.
